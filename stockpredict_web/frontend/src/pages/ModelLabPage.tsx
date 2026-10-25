@@ -170,25 +170,25 @@ export const ModelLabPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Configuration Header */}
-      <div className="glass-panel rounded-xl p-5 border border-slate-800">
-        <div className="flex flex-wrap items-center justify-between pb-4 mb-4 border-b border-slate-800 gap-3">
+      <div className="glass-panel rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between pb-4 mb-4 border-b border-slate-200 dark:border-slate-800 gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-brand-400" />
-              StockPredict Six-Model Training Workbench
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+              NIFTY 50 Six-Model Training Workbench
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Train all six benchmark tabular models sequentially with shared data and chronological validation
             </p>
           </div>
-          <div className="text-xs font-mono text-cyan-300 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+          <div className="text-xs font-mono text-brand-600 dark:text-cyan-300 flex items-center gap-2 font-medium">
+            <span className="w-2 h-2 rounded-full bg-brand-500 dark:bg-cyan-400 animate-pulse" />
             <span>{statusMessage}</span>
           </div>
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-950/50 border border-rose-800/60 text-rose-300 text-xs flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -197,12 +197,12 @@ export const ModelLabPage: React.FC = () => {
         {/* Dataset Row */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
           <div className="md:col-span-2">
-            <label className="text-xs font-medium text-slate-400 block mb-1.5">Training Dataset CSV</label>
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Training Dataset CSV</label>
             <div className="flex gap-2">
               <select
                 value={selectedCsvPath}
                 onChange={(e) => setSelectedCsvPath(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500 font-mono truncate"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 font-mono shadow-sm truncate"
               >
                 {availableDatasets.map((d) => (
                   <option key={d.filepath} value={d.filepath}>
@@ -213,7 +213,7 @@ export const ModelLabPage: React.FC = () => {
               <button
                 onClick={handleInspect}
                 disabled={loading}
-                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700 whitespace-nowrap"
+                className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 text-xs font-medium border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 shadow-sm whitespace-nowrap transition"
               >
                 Inspect Dataset
               </button>
@@ -221,29 +221,29 @@ export const ModelLabPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-slate-400 block mb-1.5">Target Contract</label>
-            <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 text-xs font-mono text-slate-300">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Target Contract</label>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-300 shadow-sm">
               {targetLabel}
             </div>
           </div>
         </div>
 
         {/* Models to Train Box */}
-        <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800/80 mb-5">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800/80 mb-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-white uppercase tracking-wider">
+            <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
               Models to train on the same dataset ({selectedModelIds.length}/6 selected)
             </span>
             <div className="flex items-center gap-2">
               <button
                 onClick={selectAll}
-                className="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium"
+                className="text-xs px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
               >
                 Select all six
               </button>
               <button
                 onClick={clearSelection}
-                className="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium"
+                className="text-xs px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
               >
                 Clear
               </button>
@@ -259,28 +259,28 @@ export const ModelLabPage: React.FC = () => {
                   onClick={() => toggleModel(item.model_id)}
                   className={`p-3 rounded-lg border cursor-pointer select-none transition-all flex items-center justify-between ${
                     isChecked
-                      ? 'bg-brand-950/40 border-brand-500/50 text-white shadow-sm'
-                      : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                      ? 'bg-emerald-50 border-emerald-500 text-slate-900 shadow-sm dark:bg-brand-950/40 dark:border-brand-500/50 dark:text-white'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 dark:bg-slate-900/40 dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
                     {isChecked ? (
-                      <CheckSquare className="w-4 h-4 text-brand-400" />
+                      <CheckSquare className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                     ) : (
                       <Square className="w-4 h-4 text-slate-400" />
                     )}
                     <div>
-                      <p className="text-xs font-semibold">{item.model_name}</p>
-                      <p className="text-[10px] text-slate-400 font-mono capitalize">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-white">{item.model_name}</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono capitalize">
                         {item.task_type} • {item.model_id}
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded font-mono ${
+                    className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold ${
                       item.task_type === 'regression'
-                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-800/40'
-                        : 'bg-indigo-950 text-indigo-300 border border-indigo-800/40'
+                        ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800/40'
+                        : 'bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800/40'
                     }`}
                   >
                     {item.task_type === 'regression' ? 'CONT' : 'BINARY'}
@@ -294,11 +294,11 @@ export const ModelLabPage: React.FC = () => {
         {/* Hyperparameters Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Interval</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Interval</label>
             <select
               value={interval}
               onChange={(e) => setIntervalVal(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             >
               <option value="1m">1 minute</option>
               <option value="5m">5 minutes</option>
@@ -307,58 +307,58 @@ export const ModelLabPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Horizon (min)</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Horizon (min)</label>
             <input
               type="number"
               value={horizon}
               onChange={(e) => setHorizon(parseInt(e.target.value) || 5)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Validation (%)</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Validation (%)</label>
             <input
               type="number"
               value={validationPct}
               onChange={(e) => setValidationPct(parseFloat(e.target.value) || 20)}
               min={5}
               max={49}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Sample Limit</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Sample Limit</label>
             <input
               type="number"
               value={sampleLimit}
               onChange={(e) => setSampleLimit(parseInt(e.target.value) || 100000)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Tree Max Depth</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Tree Max Depth</label>
             <input
               type="number"
               value={maxDepth}
               onChange={(e) => setMaxDepth(parseInt(e.target.value) || 6)}
               min={1}
               max={20}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Estimators</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Estimators</label>
             <input
               type="number"
               value={nEstimators}
               onChange={(e) => setNEstimators(parseInt(e.target.value) || 300)}
               min={50}
               max={2000}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
         </div>
@@ -366,46 +366,46 @@ export const ModelLabPage: React.FC = () => {
         {/* Date and Time Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Date From</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Date From</label>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Date To</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Date To</label>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Time From</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Time From</label>
             <input
               type="time"
               value={timeFrom}
               onChange={(e) => setTimeFrom(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
           <div>
-            <label className="text-[11px] font-medium text-slate-400 block mb-1">Time To</label>
+            <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">Time To</label>
             <input
               type="time"
               value={timeTo}
               onChange={(e) => setTimeTo(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
             />
           </div>
         </div>
 
         {/* Trigger Train Button */}
-        <div className="flex items-center justify-between pt-4 border-t border-slate-800">
-          <p className="text-xs text-slate-400">
+        <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Sequential single-process execution ensures models do not fight for CPU or memory.
           </p>
           <button

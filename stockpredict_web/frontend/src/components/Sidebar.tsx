@@ -59,12 +59,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div>
               <h1 className="font-bold text-base tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
-                StockPredict
+                NIFTY 50
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200 dark:bg-brand-500/20 dark:text-brand-300 dark:border-brand-500/30 font-semibold">
-                  PRO
+                  QUANT
                 </span>
               </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">NIFTY 50 Quant Lab</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Price Prediction Studio</p>
             </div>
           </div>
 

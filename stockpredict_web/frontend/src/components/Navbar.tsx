@@ -75,7 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     '/settings': { title: 'Settings', desc: 'System configuration, SQLite storage & service diagnostics' },
   };
 
-  const current = routeTitles[location.pathname] || { title: 'StockPredict', desc: 'AI Market Prediction' };
+  const current = routeTitles[location.pathname] || { title: 'NIFTY 50', desc: 'AI Market Prediction' };
 
   return (
     <header className="h-16 sm:h-20 border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-[#070a12]/80 backdrop-blur-md sticky top-0 z-20 px-4 sm:px-6 md:px-8 flex items-center justify-between gap-3 transition-colors duration-200">

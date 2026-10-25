@@ -357,22 +357,22 @@ export const PredictionPage: React.FC = () => {
       {mode === 'live' && (
         <div className="space-y-6">
           {/* Controls Card */}
-          <div className="glass-panel rounded-xl p-5 border border-slate-800">
+          <div className="glass-panel rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
             {/* Live Mode Sub-Selector: Real-Time Stream vs Historical Replay */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 p-2 rounded-xl bg-slate-900/90 border border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 p-2 rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setLiveStreamMode('replay')}
                   className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
                     liveStreamMode === 'replay'
-                      ? 'bg-brand-600 text-white shadow-md glow-brand'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
                   }`}
                 >
-                  <Clock className="w-3.5 h-3.5 text-cyan-300" />
+                  <Clock className="w-3.5 h-3.5 text-brand-500 dark:text-cyan-300" />
                   <span>Historical Live Replay & Instant Verification (7 / 30 Days)</span>
-                  <span className="px-1.5 py-0.2 rounded text-[10px] bg-cyan-500/20 text-cyan-300 font-mono">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/20 dark:bg-cyan-500/20 text-white dark:text-cyan-300 font-mono font-medium">
                     Instant Check
                   </span>
                 </button>
@@ -381,18 +381,18 @@ export const PredictionPage: React.FC = () => {
                   onClick={() => setLiveStreamMode('realtime')}
                   className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
                     liveStreamMode === 'realtime'
-                      ? 'bg-brand-600 text-white shadow-md glow-brand'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
                   }`}
                 >
-                  <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                  <Activity className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
                   <span>Real-Time Market Stream</span>
                 </button>
               </div>
 
               {liveStreamMode === 'replay' && dataAvailability && (
-                <div className="text-[11px] font-mono text-cyan-400 flex items-center gap-2 px-3 py-1 rounded-md bg-cyan-950/30 border border-cyan-800/40">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <div className="text-[11px] font-mono text-slate-800 dark:text-cyan-300 font-semibold flex items-center gap-2 px-3 py-1.5 rounded-md bg-white dark:bg-cyan-950/40 border border-slate-300 dark:border-cyan-800/40 shadow-sm">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <span>
                     {dataAvailability.total_candles.toLocaleString()} candles • {dataAvailability.trading_dates.length} sessions available
                   </span>
@@ -402,27 +402,27 @@ export const PredictionPage: React.FC = () => {
 
             {/* Historical Replay Point-in-Time Panel */}
             {liveStreamMode === 'replay' && (
-              <div className="mb-5 p-4 rounded-xl bg-slate-900/70 border border-cyan-900/40 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+              <div className="mb-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-cyan-900/40 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800/80 pb-3">
                   <div>
-                    <h4 className="text-xs font-semibold text-white flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-cyan-400" />
+                    <h4 className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-brand-600 dark:text-cyan-400" />
                       Point-in-Time Live Verification Settings
                     </h4>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       Select a date and point-in-time from the live market window. Input start and target arrival are automatically computed to immediately verify forecast accuracy!
                     </p>
                   </div>
 
                   {/* 7d vs 30d Period Selector */}
-                  <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                  <div className="flex items-center gap-1.5 bg-slate-200/80 dark:bg-slate-950 p-1 rounded-lg border border-slate-300 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => handlePeriodChange('7d')}
                       className={`px-3 py-1 rounded text-[11px] font-medium transition ${
                         replayPeriod === '7d'
-                          ? 'bg-brand-600 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-brand-600 text-white shadow-sm font-semibold'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                       }`}
                     >
                       7 Days (1m Granularity)
@@ -432,8 +432,8 @@ export const PredictionPage: React.FC = () => {
                       onClick={() => handlePeriodChange('30d')}
                       className={`px-3 py-1 rounded text-[11px] font-medium transition ${
                         replayPeriod === '30d'
-                          ? 'bg-brand-600 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-brand-600 text-white shadow-sm font-semibold'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                       }`}
                     >
                       30 Days (5m Granularity)
@@ -444,13 +444,13 @@ export const PredictionPage: React.FC = () => {
                 {/* Date & Time Selectors */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="text-xs font-medium text-slate-400 block mb-1">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1">
                       Trading Date ({dataAvailability?.trading_dates?.length || 0} sessions available)
                     </label>
                     <select
                       value={replayDate}
                       onChange={(e) => setReplayDate(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500 font-mono"
+                      className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 font-mono shadow-sm"
                     >
                       {dataAvailability?.trading_dates?.map((d, idx) => (
                         <option key={d} value={d}>
@@ -461,20 +461,20 @@ export const PredictionPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="text-xs font-medium text-slate-400 block mb-1">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1">
                       Prediction Point Time (IST)
                     </label>
                     <input
                       type="time"
                       value={replayTime}
                       onChange={(e) => setReplayTime(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none font-mono"
+                      className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none font-mono shadow-sm"
                     />
                   </div>
 
                   {/* Quick Time Presets */}
                   <div className="sm:col-span-2">
-                    <label className="text-xs font-medium text-slate-400 block mb-1">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1">
                       Quick Time Presets (NSE Session)
                     </label>
                     <div className="flex flex-wrap gap-1.5">
@@ -485,8 +485,8 @@ export const PredictionPage: React.FC = () => {
                           onClick={() => setReplayTime(t)}
                           className={`px-2.5 py-1 rounded text-[11px] font-mono border transition ${
                             replayTime === t
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 font-bold'
-                              : 'bg-slate-800/60 text-slate-400 border-slate-700/60 hover:text-white'
+                              ? 'bg-brand-600 text-white border-brand-600 font-bold shadow-sm'
+                              : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700/60 dark:hover:text-white shadow-sm'
                           }`}
                         >
                           {t} IST
@@ -498,27 +498,27 @@ export const PredictionPage: React.FC = () => {
 
                 {/* Computed Dynamic Time Window Box */}
                 {replayTimes && (
-                  <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                  <div className="p-3.5 rounded-lg bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
                     <div className="flex items-center gap-3 flex-wrap">
                       <div className="font-mono">
-                        <span className="text-slate-400 text-[11px]">Input Start: </span>
-                        <span className="text-slate-200 font-semibold">{replayTimes.start} IST</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-[11px]">Input Start: </span>
+                        <span className="text-slate-900 dark:text-slate-200 font-bold">{replayTimes.start} IST</span>
                       </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-600 hidden sm:inline" />
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600 hidden sm:inline" />
                       <div className="font-mono">
-                        <span className="text-slate-400 text-[11px]">Prediction Point: </span>
-                        <span className="text-cyan-300 font-bold">{replayTimes.prediction} IST</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-[11px]">Prediction Point: </span>
+                        <span className="text-brand-600 dark:text-cyan-300 font-bold">{replayTimes.prediction} IST</span>
                       </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-600 hidden sm:inline" />
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600 hidden sm:inline" />
                       <div className="font-mono">
-                        <span className="text-slate-400 text-[11px]">Target Arrival (+{horizon}m): </span>
-                        <span className="text-indigo-300 font-bold">{replayTimes.target} IST</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-[11px]">Target Arrival (+{horizon}m): </span>
+                        <span className="text-sky-600 dark:text-indigo-300 font-bold">{replayTimes.target} IST</span>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap flex items-center gap-1.5">
-                        <Sparkles className="w-3 h-3 text-emerald-400" />
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 whitespace-nowrap flex items-center gap-1.5 font-semibold shadow-sm">
+                        <Sparkles className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         <span>Instant Verification Ready</span>
                       </span>
                     </div>
@@ -527,29 +527,29 @@ export const PredictionPage: React.FC = () => {
               </div>
             )}
 
-            <h3 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-brand-400" />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-brand-600 dark:text-brand-400" />
               Live Inference Parameters
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
               <div>
-                <label className="text-xs font-medium text-slate-400 block mb-1.5">Symbol</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Symbol</label>
                 <select
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 shadow-sm"
                 >
                   <option value="NIFTY50">NIFTY 50 (Index)</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-400 block mb-1.5">Interval</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Interval</label>
                 <select
                   value={interval}
                   onChange={(e) => setIntervalVal(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 shadow-sm"
                 >
                   <option value="1m">1 minute</option>
                   <option value="5m">5 minutes</option>
@@ -560,7 +560,7 @@ export const PredictionPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-400 block mb-1.5">Input Window</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Input Window</label>
                 <div className="flex items-center">
                   <input
                     type="number"
@@ -568,14 +568,14 @@ export const PredictionPage: React.FC = () => {
                     onChange={(e) => setInputWindow(parseInt(e.target.value) || 30)}
                     min={1}
                     max={240}
-                    className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-500"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 shadow-sm"
                   />
-                  <span className="text-xs text-slate-400 ml-2">min</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 ml-2">min</span>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-400 block mb-1.5">Prediction Horizon</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Prediction Horizon</label>
                 <div className="flex items-center">
                   <input
                     type="number"
@@ -583,18 +583,18 @@ export const PredictionPage: React.FC = () => {
                     onChange={(e) => setHorizon(parseInt(e.target.value) || 5)}
                     min={1}
                     max={120}
-                    className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-500"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 shadow-sm"
                   />
-                  <span className="text-xs text-slate-400 ml-2">min</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 ml-2">min</span>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-400 block mb-1.5">Active Live Model</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Active Live Model</label>
                 <select
                   value={selectedLiveModel}
                   onChange={(e) => setSelectedLiveModel(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 shadow-sm"
                 >
                   {liveModels.map((m) => (
                     <option key={m.model_id} value={m.model_id}>
@@ -606,13 +606,13 @@ export const PredictionPage: React.FC = () => {
             </div>
 
             {/* Buttons Row */}
-            <div className="flex flex-wrap items-center gap-3 mt-5 pt-4 border-t border-slate-800/80">
+            <div className="flex flex-wrap items-center gap-3 mt-5 pt-4 border-t border-slate-200 dark:border-slate-800/80">
               <button
                 onClick={handleLoadMarketWindow}
                 disabled={loading}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700/80 transition active:scale-[0.99] disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-300 dark:bg-slate-900 dark:hover:bg-slate-800 dark:text-slate-200 dark:border-slate-700/80 transition active:scale-[0.99] disabled:opacity-50 shadow-sm"
               >
-                <Search className="w-3.5 h-3.5 text-slate-400" />
+                <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Load Market Window</span>
               </button>
 
