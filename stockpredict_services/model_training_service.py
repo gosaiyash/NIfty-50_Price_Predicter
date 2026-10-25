@@ -66,6 +66,9 @@ class ModelTrainingService:
         self.model_repository = model_repository
         self.artifact_dir = Path(artifact_dir)
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
+        self.checkpoints_dir = self.artifact_dir / "checkpoints"
+        self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+        self._years_cache: dict[str, Any] = {}
 
     @staticmethod
     def available_models() -> list[dict[str, str]]:
@@ -437,3 +440,297 @@ class ModelTrainingService:
                 eval_metric="logloss", random_state=random_state, n_jobs=-1, tree_method="hist",
             )
         raise ValueError(f"Unsupported training model: {model_id}")
+
+    def get_dataset_years(self, csv_path: str) -> dict[str, Any]:
+        """Scan CSV for distinct years and row counts with caching for high performance."""
+        path = Path(csv_path).expanduser().resolve()
+        if not path.exists():
+            raise FileNotFoundError(f"CSV file not found: {path}")
+
+        stat = path.stat()
+        cache_key = f"{str(path)}:{stat.st_mtime}:{stat.st_size}"
+        if cache_key in self._years_cache:
+            return self._years_cache[cache_key]
+
+        preview = pd.read_csv(path, nrows=5)
+        dt_col = None
+        date_col = None
+        time_col = None
+        for col in preview.columns:
+            cl = str(col).strip().lower()
+            if cl == "datetime":
+                dt_col = col
+                break
+            elif cl == "date":
+                date_col = col
+            elif cl == "time":
+                time_col = col
+
+        if dt_col:
+            df = pd.read_csv(path, usecols=[dt_col])
+            series = pd.to_datetime(df[dt_col], errors="coerce")
+        elif date_col and time_col:
+            df = pd.read_csv(path, usecols=[date_col, time_col])
+            series = pd.to_datetime(df[date_col].astype(str).str.strip() + " " + df[time_col].astype(str).str.strip(), errors="coerce")
+        else:
+            df = pd.read_csv(path)
+            series = _read_datetime(df)
+
+        series = series.dropna()
+        years_counts = series.dt.year.value_counts().sort_index()
+
+        years_list = [
+            {
+                "year": int(y),
+                "rows": int(count),
+                "label": f"{int(y)} ({int(count):,} rows)",
+            }
+            for y, count in years_counts.items()
+        ]
+
+        result = {
+            "csv_path": str(path),
+            "filename": path.name,
+            "total_rows": int(len(series)),
+            "first_datetime": str(series.min()),
+            "last_datetime": str(series.max()),
+            "years": years_list,
+        }
+        self._years_cache[cache_key] = result
+        return result
+
+    def train_advance_batch(
+        self,
+        csv_path: str,
+        model_ids: list[str],
+        years: list[int],
+        validation_percent: float = 20.0,
+        max_depth: int = 6,
+        n_estimators: int = 200,
+        save_checkpoints: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Advance Chunked Training Pipeline:
+        - Trains full dataset sequentially year-by-year or chunk-by-chunk.
+        - Skips sample limit (trains on 100% of data for selected years).
+        - Automatically saves immutable save-point checkpoints (.joblib + .json) per year.
+        - Updates active primary model weights so live prediction immediately benefits.
+        - Records each checkpoint in the SQLite model repository.
+        """
+        try:
+            import joblib
+        except ImportError as exc:
+            raise RuntimeError("joblib is required for model artifact persistence.") from exc
+
+        path = Path(csv_path).expanduser().resolve()
+        if not path.exists():
+            raise FileNotFoundError(f"CSV file not found: {path}")
+
+        frame = pd.read_csv(path)
+        if frame.empty:
+            raise ValueError("CSV is empty.")
+
+        frame["__datetime"] = _read_datetime(frame)
+        frame = frame.dropna(subset=["__datetime"]).sort_values("__datetime")
+        frame = frame.drop_duplicates("__datetime").reset_index(drop=True)
+        frame["__year"] = frame["__datetime"].dt.year
+
+        close_col = _canonical_column(frame, "Close")
+        if close_col is None:
+            raise ValueError("CSV must contain a Close column.")
+        frame["__close"] = pd.to_numeric(frame[close_col], errors="coerce")
+
+        # Standard market hours filter (09:15 - 15:30)
+        clock_minutes = frame["__datetime"].dt.hour * 60 + frame["__datetime"].dt.minute
+        market_mask = (clock_minutes >= 9 * 60 + 15) & (clock_minutes <= 15 * 60 + 30)
+        if market_mask.sum() > 100:
+            frame = frame.loc[market_mask].copy()
+
+        checkpoints: list[dict[str, Any]] = []
+        selected_years = sorted(list(set(years)))
+
+        for year in selected_years:
+            year_data = frame.loc[frame["__year"] == year].copy()
+            if year_data.empty:
+                continue
+
+            for model_id in model_ids:
+                task_type = self.task_type(model_id)
+                model_name = MODEL_NAMES.get(model_id, model_id)
+
+                if task_type == "regression":
+                    target_col = _canonical_column(year_data, "target_future_close")
+                    if target_col is None:
+                        raise ValueError(f"Regression models require target_future_close in {path.name}.")
+                    year_data["__target"] = pd.to_numeric(year_data[target_col], errors="coerce")
+                else:
+                    target_col = _canonical_column(year_data, "target_direction")
+                    if target_col is None:
+                        raise ValueError(f"Classification models require target_direction in {path.name}.")
+                    year_data["__target"] = pd.to_numeric(year_data[target_col], errors="coerce")
+                    # Strictly binary labels
+                    year_data = year_data.loc[year_data["__target"].isin([0, 1])].copy()
+
+                cleaned = year_data.dropna(subset=["__close", "__target"]).copy()
+                feature_columns = self._feature_columns(cleaned)
+                X = cleaned[feature_columns].apply(pd.to_numeric, errors="coerce")
+                y = cleaned["__target"]
+                current = cleaned["__close"]
+
+                valid = ~(X.isna().any(axis=1) | y.isna() | current.isna())
+                X = X.loc[valid]
+                y = y.loc[valid]
+                current = current.loc[valid]
+
+                if len(X) < 20:
+                    continue
+
+                split = int(len(X) * (1.0 - validation_percent / 100.0))
+                split = min(max(split, 1), len(X) - 1)
+                X_train, X_val = X.iloc[:split], X.iloc[split:]
+                y_train, y_val = y.iloc[:split], y.iloc[split:]
+                current_val = current.iloc[split:]
+
+                model = self._build_model(model_id, random_state=42, max_depth=max_depth, n_estimators=n_estimators)
+                model.fit(X_train, y_train)
+                predictions = np.asarray(model.predict(X_val)).reshape(-1)
+
+                metrics = self._calculate_metrics(
+                    task_type=task_type,
+                    predictions=predictions,
+                    y_true=y_val.to_numpy(),
+                    current=current_val.to_numpy(),
+                    model=model,
+                )
+
+                safe_model_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in model_id)
+                trained_at = datetime.now().astimezone().isoformat()
+
+                # Save Checkpoint Save-Point
+                checkpoint_stem = f"{safe_model_id}_{year}"
+                ckpt_art = self.checkpoints_dir / f"{checkpoint_stem}.joblib"
+                ckpt_meta = self.checkpoints_dir / f"{checkpoint_stem}.json"
+                joblib.dump(model, ckpt_art)
+
+                checkpoint_data = {
+                    "checkpoint_id": checkpoint_stem,
+                    "model_id": model_id,
+                    "model_name": model_name,
+                    "version": f"v1-checkpoint-{year}",
+                    "status": "CHECKPOINT",
+                    "task_type": task_type,
+                    "year": int(year),
+                    "symbol": "NIFTY50",
+                    "interval": "1m",
+                    "input_window_minutes": 30,
+                    "prediction_horizon_minutes": 5,
+                    "feature_count": len(feature_columns),
+                    "features": feature_columns,
+                    "target_column": str(target_col),
+                    "artifact_path": str(ckpt_art.resolve()),
+                    "metadata_path": str(ckpt_meta.resolve()),
+                    "max_depth": max_depth,
+                    "n_estimators": n_estimators,
+                    "samples_total": int(len(X)),
+                    "samples_train": int(len(X_train)),
+                    "samples_validation": int(len(X_val)),
+                    "validation_percent": float(validation_percent),
+                    **metrics,
+                    "trained_at": trained_at,
+                }
+                ckpt_meta.write_text(json.dumps(checkpoint_data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+                # Update Primary Active Model Weights
+                primary_art = self.artifact_dir / f"{safe_model_id}.joblib"
+                primary_meta = self.artifact_dir / f"{safe_model_id}.json"
+                joblib.dump(model, primary_art)
+
+                active_meta = {
+                    **checkpoint_data,
+                    "status": "ACTIVE",
+                    "version": f"v1 (Save-point {year})",
+                    "artifact_path": str(primary_art.resolve()),
+                    "metadata_path": str(primary_meta.resolve()),
+                }
+                primary_meta.write_text(json.dumps(active_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+                if self.model_repository is not None:
+                    self.model_repository.upsert(active_meta)
+
+                checkpoints.append({
+                    "model_id": model_id,
+                    "model_name": model_name,
+                    "task_type": task_type,
+                    "year": int(year),
+                    "samples_total": int(len(X)),
+                    "samples_train": int(len(X_train)),
+                    "samples_validation": int(len(X_val)),
+                    "checkpoint_id": checkpoint_stem,
+                    "checkpoint_path": str(ckpt_art.resolve()),
+                    "metadata_path": str(ckpt_meta.resolve()),
+                    "mae": metrics.get("mae"),
+                    "rmse": metrics.get("rmse"),
+                    "r2": metrics.get("r2"),
+                    "accuracy": metrics.get("accuracy"),
+                    "direction_accuracy": metrics.get("direction_accuracy"),
+                    "precision": metrics.get("precision"),
+                    "recall": metrics.get("recall"),
+                    "f1": metrics.get("f1"),
+                    "status": "SAVED",
+                    "saved_at": trained_at,
+                })
+
+        return {
+            "total_checkpoints_created": len(checkpoints),
+            "years_trained": selected_years,
+            "models_trained": model_ids,
+            "checkpoints": checkpoints,
+            "message": f"Successfully completed advance chunk training: {len(checkpoints)} checkpoints saved.",
+            "completed_at": datetime.now().astimezone().isoformat(),
+        }
+
+    def list_checkpoints(self) -> list[dict[str, Any]]:
+        """List all saved model checkpoints in data/models/checkpoints/."""
+        self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+        items = []
+        for p in self.checkpoints_dir.glob("*.json"):
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                art_file = p.with_suffix(".joblib")
+                data["file_size_bytes"] = art_file.stat().st_size if art_file.exists() else 0
+                items.append(data)
+            except Exception:
+                continue
+        items.sort(key=lambda x: str(x.get("trained_at", "")), reverse=True)
+        return items
+
+    def restore_checkpoint(self, checkpoint_id: str) -> dict[str, Any]:
+        """Restore a saved checkpoint save-point to be the active primary model."""
+        import shutil
+
+        ckpt_meta_path = self.checkpoints_dir / f"{checkpoint_id}.json"
+        ckpt_art_path = self.checkpoints_dir / f"{checkpoint_id}.joblib"
+        if not ckpt_meta_path.exists() or not ckpt_art_path.exists():
+            raise FileNotFoundError(f"Checkpoint not found: {checkpoint_id}")
+
+        meta = json.loads(ckpt_meta_path.read_text(encoding="utf-8"))
+        model_id = meta["model_id"]
+        safe_model_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in model_id)
+
+        primary_art = self.artifact_dir / f"{safe_model_id}.joblib"
+        primary_meta = self.artifact_dir / f"{safe_model_id}.json"
+
+        shutil.copy2(ckpt_art_path, primary_art)
+
+        active_meta = {
+            **meta,
+            "status": "ACTIVE",
+            "version": f"v1 (Restored from {checkpoint_id})",
+            "artifact_path": str(primary_art.resolve()),
+            "metadata_path": str(primary_meta.resolve()),
+            "restored_at": datetime.now().astimezone().isoformat(),
+        }
+        primary_meta.write_text(json.dumps(active_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        if self.model_repository is not None:
+            self.model_repository.upsert(active_meta)
+        return active_meta

@@ -15,6 +15,10 @@ from stockpredict_web.backend.schemas import (
     BatchTrainResponse,
     ModelTrainSingleResult,
     TrainedModelRow,
+    DatasetYearsResponse,
+    AdvanceTrainRequest,
+    AdvanceTrainResponse,
+    RestoreCheckpointRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -204,3 +208,81 @@ def train_selected_models(req: BatchTrainRequest):
         results=results,
         trained_at=datetime.now().astimezone().isoformat(),
     )
+
+
+@router.get("/dataset-years", response_model=DatasetYearsResponse)
+def get_dataset_years(csv_path: str):
+    """Scan CSV for distinct years and row counts with memory-efficient single-column reading and caching."""
+    clean_path = csv_path.strip()
+    if not clean_path:
+        raise HTTPException(status_code=400, detail="csv_path parameter is required.")
+    
+    services = get_services()
+    try:
+        data = services.model_training.get_dataset_years(clean_path)
+        return DatasetYearsResponse(**data)
+    except Exception as exc:
+        logger.error(f"Failed to scan dataset years: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/train-advance", response_model=AdvanceTrainResponse)
+def train_advance(req: AdvanceTrainRequest):
+    """
+    Advance Batch & Save Point Training:
+    - Trains full dataset sequentially year-by-year in chunks.
+    - User customizes Tree Max Depth, Validation %, and Estimators.
+    - Automatically skips sample limits (trains on 100% of rows for each selected year).
+    - Automatically saves an immutable save-point checkpoint (.joblib + .json) per year.
+    - Updates active primary model weights and records run in SQLite.
+    """
+    if not req.model_ids:
+        raise HTTPException(status_code=400, detail="Select at least one model to train.")
+    if not req.years:
+        raise HTTPException(status_code=400, detail="Select at least one year to train.")
+    
+    clean_path = req.csv_path.strip()
+    if not clean_path or not Path(clean_path).exists():
+        raise HTTPException(status_code=400, detail=f"Dataset CSV not found: {clean_path}")
+
+    services = get_services()
+    try:
+        result = services.model_training.train_advance_batch(
+            csv_path=clean_path,
+            model_ids=req.model_ids,
+            years=req.years,
+            validation_percent=req.validation_percent,
+            max_depth=req.max_depth,
+            n_estimators=req.n_estimators,
+            save_checkpoints=req.save_checkpoints,
+        )
+        return AdvanceTrainResponse(**result)
+    except Exception as exc:
+        logger.error(f"Advance training failed: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/checkpoints")
+def list_checkpoints():
+    """List all saved model checkpoints in data/models/checkpoints/."""
+    services = get_services()
+    try:
+        return services.model_training.list_checkpoints()
+    except Exception as exc:
+        logger.error(f"Failed to list checkpoints: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/restore-checkpoint")
+def restore_checkpoint(req: RestoreCheckpointRequest):
+    """Restore a saved checkpoint save-point as the active primary model weights."""
+    checkpoint_id = req.checkpoint_id.strip()
+    if not checkpoint_id:
+        raise HTTPException(status_code=400, detail="checkpoint_id is required.")
+    
+    services = get_services()
+    try:
+        return services.model_training.restore_checkpoint(checkpoint_id)
+    except Exception as exc:
+        logger.error(f"Failed to restore checkpoint {checkpoint_id}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc))

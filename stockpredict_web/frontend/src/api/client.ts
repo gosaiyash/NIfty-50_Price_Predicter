@@ -12,6 +12,10 @@ import {
   DatasetInspectResult,
   HistoryItem,
   SettingsData,
+  DatasetYearsResponse,
+  AdvanceTrainRequest,
+  AdvanceTrainResponse,
+  AdvanceCheckpointItem,
 } from '../types';
 
 const API_BASE = '/api';
@@ -130,6 +134,20 @@ export const api = {
     request<BatchTrainResponse>('/model-lab/train-batch', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  getDatasetYears: (csvPath: string) =>
+    request<DatasetYearsResponse>(`/model-lab/dataset-years?csv_path=${encodeURIComponent(csvPath)}`),
+  trainAdvanceModels: (payload: AdvanceTrainRequest) =>
+    request<AdvanceTrainResponse>('/model-lab/train-advance', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listCheckpoints: () =>
+    request<AdvanceCheckpointItem[]>('/model-lab/checkpoints'),
+  restoreCheckpoint: (checkpointId: string) =>
+    request<any>('/model-lab/restore-checkpoint', {
+      method: 'POST',
+      body: JSON.stringify({ checkpoint_id: checkpointId }),
     }),
 
   // Market Info

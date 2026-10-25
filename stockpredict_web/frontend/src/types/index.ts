@@ -288,3 +288,61 @@ export interface SettingsData {
   total_models: number;
   total_predictions: number;
 }
+
+export interface DatasetYearItem {
+  year: number;
+  rows: number;
+  label: string;
+}
+
+export interface DatasetYearsResponse {
+  csv_path: string;
+  filename: string;
+  total_rows: number;
+  first_datetime: string | null;
+  last_datetime: string | null;
+  years: DatasetYearItem[];
+}
+
+export interface AdvanceTrainRequest {
+  csv_path: string;
+  model_ids: string[];
+  years: number[];
+  max_depth?: number;
+  n_estimators?: number;
+  validation_percent?: number;
+  save_checkpoints?: boolean;
+}
+
+export interface AdvanceCheckpointItem {
+  model_id: string;
+  model_name: string;
+  task_type: string;
+  year: number;
+  samples_total: number;
+  samples_train: number;
+  samples_validation: number;
+  checkpoint_id: string;
+  checkpoint_path: string;
+  metadata_path?: string | null;
+  mae?: number | null;
+  rmse?: number | null;
+  r2?: number | null;
+  accuracy?: number | null;
+  direction_accuracy?: number | null;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  status: string;
+  saved_at: string;
+  file_size_bytes?: number;
+}
+
+export interface AdvanceTrainResponse {
+  total_checkpoints_created: number;
+  years_trained: number[];
+  models_trained: string[];
+  checkpoints: AdvanceCheckpointItem[];
+  message: string;
+  completed_at: string;
+}

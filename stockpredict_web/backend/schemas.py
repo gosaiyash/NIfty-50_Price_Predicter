@@ -285,6 +285,67 @@ class TrainedModelRow(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
+class DatasetYearItem(BaseModel):
+    year: int
+    rows: int
+    label: str
+
+
+class DatasetYearsResponse(BaseModel):
+    csv_path: str
+    filename: str
+    total_rows: int
+    first_datetime: Optional[str] = None
+    last_datetime: Optional[str] = None
+    years: List[DatasetYearItem]
+
+
+class AdvanceTrainRequest(BaseModel):
+    csv_path: str
+    model_ids: List[str]
+    years: List[int]
+    max_depth: int = 6
+    n_estimators: int = 200
+    validation_percent: float = 20.0
+    save_checkpoints: bool = True
+
+
+class AdvanceCheckpointItem(BaseModel):
+    model_id: str
+    model_name: str
+    task_type: str
+    year: int
+    samples_total: int
+    samples_train: int
+    samples_validation: int
+    checkpoint_id: str
+    checkpoint_path: str
+    metadata_path: Optional[str] = None
+    mae: Optional[float] = None
+    rmse: Optional[float] = None
+    r2: Optional[float] = None
+    accuracy: Optional[float] = None
+    direction_accuracy: Optional[float] = None
+    precision: Optional[float] = None
+    recall: Optional[float] = None
+    f1: Optional[float] = None
+    status: str = "SAVED"
+    saved_at: str
+
+
+class AdvanceTrainResponse(BaseModel):
+    total_checkpoints_created: int
+    years_trained: List[int]
+    models_trained: List[str]
+    checkpoints: List[AdvanceCheckpointItem]
+    message: str
+    completed_at: str
+
+
+class RestoreCheckpointRequest(BaseModel):
+    checkpoint_id: str
+
+
 # ============================================================================
 # History & Feedback Schemas
 # ============================================================================
