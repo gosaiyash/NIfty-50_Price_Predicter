@@ -7,6 +7,10 @@ import {
   Search,
   CheckCircle2,
   Clock,
+  Timer,
+  ShieldCheck,
+  Target,
+  Crosshair,
   AlertCircle,
   FileSpreadsheet,
   Layers,
@@ -528,7 +532,7 @@ export const PredictionPage: React.FC = () => {
               Live Inference Parameters
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
               <div>
                 <label className="text-xs font-medium text-slate-400 block mb-1.5">Symbol</label>
                 <select
@@ -602,22 +606,22 @@ export const PredictionPage: React.FC = () => {
             </div>
 
             {/* Buttons Row */}
-            <div className="flex flex-wrap items-center gap-3 mt-5 pt-4 border-t border-slate-800">
+            <div className="flex flex-wrap items-center gap-3 mt-5 pt-4 border-t border-slate-800/80">
               <button
                 onClick={handleLoadMarketWindow}
                 disabled={loading}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700/80 transition active:scale-[0.99] disabled:opacity-50"
               >
-                <Search className="w-3.5 h-3.5" />
+                <Search className="w-3.5 h-3.5 text-slate-400" />
                 <span>Load Market Window</span>
               </button>
 
               <button
                 onClick={handleRunPrediction}
                 disabled={loading}
-                className="flex items-center gap-2 px-5 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold shadow-md glow-brand transition disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 active:scale-[0.99] text-obsidian-950 text-xs font-bold shadow-md shadow-brand-500/20 transition disabled:opacity-50"
               >
-                <Play className="w-3.5 h-3.5" />
+                <Play className="w-3.5 h-3.5 fill-current" />
                 <span>
                   {liveStreamMode === 'replay' ? 'Run & Instantly Verify Prediction' : 'Run Live Prediction'}
                 </span>
@@ -626,9 +630,9 @@ export const PredictionPage: React.FC = () => {
               <button
                 onClick={handleEvaluatePending}
                 disabled={loading}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold transition active:scale-[0.99] disabled:opacity-50"
               >
-                <RotateCw className="w-3.5 h-3.5" />
+                <RotateCw className="w-3.5 h-3.5 text-amber-400" />
                 <span>Evaluate Pending</span>
               </button>
             </div>
@@ -727,7 +731,7 @@ export const PredictionPage: React.FC = () => {
 
           {/* Live Result Cards */}
           {latestLiveRecord && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <MetricCard
                 title="Predicted Price"
                 value={`₹${latestLiveRecord.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
@@ -736,13 +740,14 @@ export const PredictionPage: React.FC = () => {
                     ? `Majority Target: ${latestLiveRecord.majority_anchor}`
                     : `Target horizon: ${latestLiveRecord.prediction_horizon_minutes} min`
                 }
-                accentColor="cyan"
+                icon={<TrendingUp className="w-4 h-4 text-brand-400" />}
+                accentColor="brand"
               />
               <MetricCard
                 title="Prediction Status"
                 value={
-                  latestLiveRecord.is_market_open === false && latestLiveRecord.display_status
-                    ? latestLiveRecord.display_status
+                  latestLiveRecord.is_market_open === false
+                    ? 'CLOSED'
                     : latestLiveRecord.status
                 }
                 badge={
@@ -751,14 +756,21 @@ export const PredictionPage: React.FC = () => {
                     : latestLiveRecord.status
                 }
                 badgePositive={latestLiveRecord.status === 'EVALUATED'}
-                subtitle={`Prediction ID: ${latestLiveRecord.prediction_id}`}
+                subtitle={
+                  latestLiveRecord.schedule_note
+                    ? latestLiveRecord.schedule_note
+                    : latestLiveRecord.prediction_id
+                    ? `ID: ${latestLiveRecord.prediction_id.substring(0, 18)}…`
+                    : undefined
+                }
+                icon={<Clock className="w-4 h-4 text-amber-400" />}
                 accentColor={latestLiveRecord.is_market_open === false ? 'amber' : 'brand'}
               />
               <MetricCard
                 title="Target Time"
                 value={latestLiveRecord.target_time.replace('T', ' ').substring(11, 19)}
                 subtitle={`${latestLiveRecord.target_time.replace('T', ' ').substring(0, 10)} IST`}
-                icon={<Clock className="w-4 h-4 text-indigo-400" />}
+                icon={<Timer className="w-4 h-4 text-amber-400" />}
                 accentColor="amber"
               />
               <MetricCard
@@ -772,18 +784,19 @@ export const PredictionPage: React.FC = () => {
                 }
                 badge={
                   latestLiveRecord.price_error_pct != null
-                    ? `${latestLiveRecord.price_error_pct.toFixed(2)}%`
+                    ? `${latestLiveRecord.price_error_pct.toFixed(2)}% err`
                     : undefined
                 }
-                badgePositive={false}
+                badgePositive={latestLiveRecord.direction_correct === true}
                 subtitle={
                   latestLiveRecord.direction_correct != null
                     ? `Direction: ${latestLiveRecord.direction_correct ? 'Correct ✓' : 'Wrong ✗'}`
                     : latestLiveRecord.is_market_open === false
-                    ? 'Awaiting next market session'
+                    ? 'Awaiting next session'
                     : 'Awaiting market arrival'
                 }
-                accentColor="emerald"
+                icon={<ShieldCheck className="w-4 h-4 text-emerald-400" />}
+                accentColor={latestLiveRecord.direction_correct === true ? 'emerald' : latestLiveRecord.direction_correct === false ? 'rose' : 'slate'}
               />
             </div>
           )}
@@ -837,39 +850,41 @@ export const PredictionPage: React.FC = () => {
               </div>
 
               {/* Grid of All 6 Models */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {latestLiveRecord.ensemble_breakdown.map((m) => (
                   <div
                     key={m.model_id}
-                    className={`p-3.5 rounded-lg transition ${
+                    className={`p-4 rounded-xl transition ${
                       m.is_majority_anchor
-                        ? 'bg-slate-900/90 border-2 border-cyan-500/60 shadow-lg shadow-cyan-950/40 ring-1 ring-cyan-500/40'
-                        : 'bg-slate-900/60 border border-slate-800 hover:border-slate-700'
+                        ? 'bg-[#0b1420] border-2 border-brand-500/80 shadow-lg shadow-brand-500/10 ring-1 ring-brand-500/30'
+                        : 'bg-[#090e18] border border-slate-800/90 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span className="text-xs font-bold text-white truncate">{m.model_name}</span>
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-white leading-tight break-words">
+                          {m.model_name}
+                        </span>
                         {m.is_majority_anchor && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-cyan-500/30 text-cyan-300 border border-cyan-400/50">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-brand-500/25 text-brand-300 border border-brand-400/50 flex-shrink-0">
                             ★ ANCHOR
                           </span>
                         )}
                       </div>
                       <span
-                        className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium ${
+                        className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium flex-shrink-0 ${
                           m.task_type === 'regression'
-                            ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'
-                            : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
+                            ? 'bg-terminal-500/10 text-terminal-400 border border-terminal-500/25'
+                            : 'bg-brand-500/10 text-brand-400 border border-brand-500/25'
                         }`}
                       >
                         {m.task_type.toUpperCase()}
                       </span>
                     </div>
 
-                    <div className="flex items-baseline justify-between mt-2">
-                      <span className="text-xs text-slate-400 font-mono">Predicted Price:</span>
-                      <span className="text-sm font-bold font-mono text-cyan-300">
+                    <div className="flex items-baseline justify-between mt-2 font-mono">
+                      <span className="text-xs text-slate-400">Predicted Price:</span>
+                      <span className="text-sm font-bold text-terminal-300 tabular-nums">
                         ₹{m.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
@@ -921,9 +936,9 @@ export const PredictionPage: React.FC = () => {
 
                     {/* Majority Target Anchor Tag */}
                     {m.is_majority_anchor && (
-                      <div className="mt-2.5 pt-2 border-t border-cyan-500/20 flex items-center justify-between">
-                        <span className="text-[10px] text-cyan-300/80 font-mono">Consensus Target:</span>
-                        <span className="text-[10px] font-mono font-bold text-cyan-300">
+                      <div className="mt-2.5 pt-2 border-t border-brand-500/20 flex items-center justify-between">
+                        <span className="text-[10px] text-brand-300/80 font-mono">Consensus Target:</span>
+                        <span className="text-[10px] font-mono font-bold text-brand-300">
                           Selected Majority Price ✓
                         </span>
                       </div>

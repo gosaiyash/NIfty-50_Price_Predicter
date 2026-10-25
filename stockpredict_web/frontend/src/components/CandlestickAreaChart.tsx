@@ -90,20 +90,20 @@ export const CandlestickAreaChart: React.FC<ChartProps> = ({
   };
 
   return (
-    <div className="glass-panel rounded-xl p-5 border border-slate-800/80 relative">
-      <div className="flex items-center justify-between mb-4">
+    <div className="glass-panel rounded-xl p-4 sm:p-5 border border-slate-800/80 relative">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
           <h3 className="text-sm font-semibold text-white tracking-tight flex items-center gap-2">
             <span>{symbol}</span>
-            <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+            <span className="text-xs px-2 py-0.5 rounded bg-brand-500/10 text-brand-300 border border-brand-500/20 font-mono">
               {interval}
             </span>
           </h3>
-          <p className="text-xs text-slate-400">Real-time market price trajectory (yfinance stream)</p>
+          <p className="text-xs text-slate-400">Live candlestick trajectory (Real market stream)</p>
         </div>
         <div className="flex items-center gap-2 font-mono text-xs">
           <span className="text-slate-400">Range:</span>
-          <span className="text-slate-300">
+          <span className="text-slate-200 tabular-nums">
             ₹{minPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })} – ₹{maxPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </span>
         </div>
@@ -114,17 +114,17 @@ export const CandlestickAreaChart: React.FC<ChartProps> = ({
           <AreaChart data={formattedData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
             <defs>
               <linearGradient id="priceGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#6366f1" stopOpacity={0.4} />
-                <stop offset="95%" stopColor="#6366f1" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#162032" vertical={false} />
             <XAxis
               dataKey="timeDisplay"
               stroke="#64748b"
               fontSize={11}
               tickLine={false}
-              axisLine={{ stroke: '#334155' }}
+              axisLine={{ stroke: '#1e293b' }}
               minTickGap={40}
             />
             <YAxis
@@ -140,7 +140,7 @@ export const CandlestickAreaChart: React.FC<ChartProps> = ({
             <Area
               type="monotone"
               dataKey="price"
-              stroke="#818cf8"
+              stroke="#10b981"
               strokeWidth={2}
               fillOpacity={1}
               fill="url(#priceGradient)"

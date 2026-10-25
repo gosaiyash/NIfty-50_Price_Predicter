@@ -17,12 +17,15 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = ''
   } else if (norm === 'PENDING') {
     style = 'bg-amber-950/60 text-amber-300 border-amber-800/50';
     dotColor = 'bg-amber-400 animate-pulse';
+  } else if (norm.includes('CLOSED') || norm === 'MARKET CLOSED') {
+    style = 'bg-amber-950/40 text-amber-300 border-amber-800/40';
+    dotColor = 'bg-amber-400';
   } else if (norm === 'FAILED' || norm === 'WRONG' || norm === 'ERROR') {
     style = 'bg-rose-950/60 text-rose-300 border-rose-800/50';
     dotColor = 'bg-rose-400';
   } else if (norm === 'TARGET_UNAVAILABLE' || norm === 'WAITING') {
-    style = 'bg-indigo-950/60 text-indigo-300 border-indigo-800/50';
-    dotColor = 'bg-indigo-400';
+    style = 'bg-terminal-950/60 text-terminal-300 border-terminal-800/50';
+    dotColor = 'bg-terminal-400';
   } else if (norm === 'INACTIVE') {
     style = 'bg-slate-900 text-slate-400 border-slate-800';
     dotColor = 'bg-slate-500';
