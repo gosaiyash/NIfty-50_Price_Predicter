@@ -54,32 +54,36 @@ export const CandlestickAreaChart: React.FC<ChartProps> = ({
     };
   });
 
+  const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const gridStroke = isDark ? '#162032' : '#e2e8f0';
+  const axisStroke = isDark ? '#1e293b' : '#cbd5e1';
+
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload as MarketCandle & { timeDisplay: string };
       return (
-        <div className="bg-slate-900/95 border border-slate-700/80 p-3 rounded-lg shadow-xl text-xs backdrop-blur-md">
-          <p className="text-slate-400 font-mono mb-1">{data.datetime}</p>
+        <div className="bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700/80 p-3 rounded-lg shadow-xl text-xs backdrop-blur-md">
+          <p className="text-slate-500 dark:text-slate-400 font-mono mb-1">{data.datetime}</p>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono">
             <div>
-              <span className="text-slate-400">Open: </span>
-              <span className="text-white font-semibold">₹{data.open.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span className="text-slate-500 dark:text-slate-400">Open: </span>
+              <span className="text-slate-900 dark:text-white font-semibold">₹{data.open.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
             </div>
             <div>
-              <span className="text-slate-400">High: </span>
-              <span className="text-emerald-400 font-semibold">₹{data.high.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span className="text-slate-500 dark:text-slate-400">High: </span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">₹{data.high.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
             </div>
             <div>
-              <span className="text-slate-400">Low: </span>
-              <span className="text-rose-400 font-semibold">₹{data.low.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span className="text-slate-500 dark:text-slate-400">Low: </span>
+              <span className="text-rose-600 dark:text-rose-400 font-semibold">₹{data.low.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
             </div>
             <div>
-              <span className="text-slate-400">Close: </span>
-              <span className="text-cyan-400 font-bold">₹{data.close.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span className="text-slate-500 dark:text-slate-400">Close: </span>
+              <span className="text-sky-600 dark:text-cyan-400 font-bold">₹{data.close.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
             </div>
           </div>
           {data.volume != null && (
-            <p className="text-slate-400 font-mono mt-1 pt-1 border-t border-slate-800">
+            <p className="text-slate-500 dark:text-slate-400 font-mono mt-1 pt-1 border-t border-slate-200 dark:border-slate-800">
               Volume: {data.volume.toLocaleString()}
             </p>
           )}
@@ -90,20 +94,20 @@ export const CandlestickAreaChart: React.FC<ChartProps> = ({
   };
 
   return (
-    <div className="glass-panel rounded-xl p-4 sm:p-5 border border-slate-800/80 relative">
+    <div className="glass-panel rounded-xl p-4 sm:p-5 relative">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
-          <h3 className="text-sm font-semibold text-white tracking-tight flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <span>{symbol}</span>
-            <span className="text-xs px-2 py-0.5 rounded bg-brand-500/10 text-brand-300 border border-brand-500/20 font-mono">
+            <span className="text-xs px-2 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/20 font-mono font-medium">
               {interval}
             </span>
           </h3>
-          <p className="text-xs text-slate-400">Live candlestick trajectory (Real market stream)</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Live candlestick trajectory (Real market stream)</p>
         </div>
         <div className="flex items-center gap-2 font-mono text-xs">
-          <span className="text-slate-400">Range:</span>
-          <span className="text-slate-200 tabular-nums">
+          <span className="text-slate-500 dark:text-slate-400">Range:</span>
+          <span className="text-slate-800 dark:text-slate-200 tabular-nums font-semibold">
             ₹{minPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })} – ₹{maxPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </span>
         </div>
@@ -114,17 +118,17 @@ export const CandlestickAreaChart: React.FC<ChartProps> = ({
           <AreaChart data={formattedData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
             <defs>
               <linearGradient id="priceGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
                 <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#162032" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
             <XAxis
               dataKey="timeDisplay"
               stroke="#64748b"
               fontSize={11}
               tickLine={false}
-              axisLine={{ stroke: '#1e293b' }}
+              axisLine={{ stroke: axisStroke }}
               minTickGap={40}
             />
             <YAxis

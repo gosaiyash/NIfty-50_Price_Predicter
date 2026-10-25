@@ -15,7 +15,7 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <div className="flex min-h-screen bg-[#070a10] text-slate-100 font-sans selection:bg-brand-500/30 selection:text-brand-200">
+      <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] font-sans selection:bg-brand-500/30 selection:text-brand-700 dark:selection:text-brand-200 transition-colors duration-200">
         {/* Navigation Sidebar with Mobile Drawer */}
         <Sidebar
           backendReady={true}

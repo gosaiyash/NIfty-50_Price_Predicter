@@ -62,29 +62,33 @@ export const ActualVsPredictedChart: React.FC<ChartProps> = ({
   const maxPrice = validPrices.length ? Math.max(...validPrices) : 100;
   const padding = (maxPrice - minPrice) * 0.08 || 1.0;
 
+  const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const gridStroke = isDark ? '#162032' : '#e2e8f0';
+  const axisStroke = isDark ? '#1e293b' : '#cbd5e1';
+
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="bg-obsidian-900/95 border border-slate-700/80 p-3 rounded-lg shadow-2xl text-xs backdrop-blur-md font-mono">
-          <p className="text-slate-400 mb-1">{data.datetime}</p>
+        <div className="bg-white dark:bg-obsidian-900/95 border border-slate-200 dark:border-slate-700/80 p-3 rounded-lg shadow-xl text-xs backdrop-blur-md font-mono">
+          <p className="text-slate-500 dark:text-slate-400 mb-1">{data.datetime}</p>
           <div className="space-y-1">
             <div className="flex justify-between gap-4">
-              <span className="text-brand-400">Actual Target:</span>
-              <span className="text-white font-bold">
+              <span className="text-emerald-600 dark:text-brand-400 font-medium">Actual Target:</span>
+              <span className="text-slate-900 dark:text-white font-bold">
                 {data.actual != null ? `₹${data.actual.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '—'}
               </span>
             </div>
             <div className="flex justify-between gap-4">
-              <span className="text-terminal-400">Model Predicted:</span>
-              <span className="text-white font-bold">
+              <span className="text-sky-600 dark:text-terminal-400 font-medium">Model Predicted:</span>
+              <span className="text-slate-900 dark:text-white font-bold">
                 {data.predicted != null ? `₹${data.predicted.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '—'}
               </span>
             </div>
             {data.error != null && (
-              <div className="flex justify-between gap-4 pt-1 border-t border-slate-800 text-slate-400">
+              <div className="flex justify-between gap-4 pt-1 border-t border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                 <span>Error (Pct):</span>
-                <span>
+                <span className="font-semibold">
                   ₹{data.error.toFixed(2)} ({data.errorPct != null ? `${data.errorPct.toFixed(2)}%` : '—'})
                 </span>
               </div>
@@ -97,13 +101,13 @@ export const ActualVsPredictedChart: React.FC<ChartProps> = ({
   };
 
   return (
-    <div className="glass-panel rounded-xl p-5 border border-slate-800/80 shadow-lg">
+    <div className="glass-panel rounded-xl p-5 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
-          <h3 className="text-sm font-semibold text-white tracking-tight">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
             Actual vs. Predicted Backtest Evaluation
           </h3>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {taskType === 'regression'
               ? 'Continuous price curve comparison across designated time window'
               : 'Directional classification predictions'}
@@ -111,12 +115,12 @@ export const ActualVsPredictedChart: React.FC<ChartProps> = ({
         </div>
         <div className="flex items-center gap-4 text-xs font-mono">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-brand-400 ring-2 ring-brand-500/20" />
-            <span className="text-slate-300 font-medium">Actual Target</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
+            <span className="text-slate-700 dark:text-slate-300 font-medium">Actual Target</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-terminal-400 ring-2 ring-terminal-500/20" />
-            <span className="text-slate-300 font-medium">Predicted</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-500 ring-2 ring-sky-500/20" />
+            <span className="text-slate-700 dark:text-slate-300 font-medium">Predicted</span>
           </div>
         </div>
       </div>
@@ -124,13 +128,13 @@ export const ActualVsPredictedChart: React.FC<ChartProps> = ({
       <div style={{ width: '100%', height }}>
         <ResponsiveContainer>
           <LineChart data={dataSlice} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#162032" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
             <XAxis
               dataKey="timeDisplay"
               stroke="#64748b"
               fontSize={11}
               tickLine={false}
-              axisLine={{ stroke: '#1e293b' }}
+              axisLine={{ stroke: axisStroke }}
               minTickGap={40}
             />
             <YAxis
