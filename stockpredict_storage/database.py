@@ -100,4 +100,12 @@ class Database:
     def initialize(self):
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            conn.execute('''
+                INSERT OR IGNORE INTO models (
+                    model_id, model_name, version, status, symbol, interval,
+                    input_window_minutes, prediction_horizon_minutes, created_at
+                ) VALUES (
+                    'all_models_ensemble', 'All Models (Combined / Ensemble)', 'v1', 'ACTIVE', 'NIFTY50', '1m', 30, 5, datetime('now')
+                )
+            ''')
             conn.commit()

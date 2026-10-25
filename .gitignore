@@ -1,9 +1,34 @@
+# Byte-compiled / optimized / DLL files
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*$py.class
 .Python
+
+# Virtual Environments
 env/
 venv/
 .env
 .venv/
+ENV/
+
+# Testing & Logs
+.pytest_cache/
+*.log
+
+# Frontend & Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Large Datasets (>100MB blocked by GitHub)
+data/Cleaned_NIFTY_1MIN_2015-2025.csv
+*.csv.gz
+
+# IDE & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

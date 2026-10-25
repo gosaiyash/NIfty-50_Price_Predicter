@@ -22,6 +22,8 @@ class LivePredictionRequest:
     input_window_minutes: int = 30
     prediction_horizon_minutes: int = 5
     model_id: str = "xgboost_regressor_v1"
+    point_in_time: Optional[str] = None
+    replay_period: Optional[str] = "7d"
 
 
 @dataclass
@@ -44,6 +46,8 @@ class LivePredictionRecord:
     user_feedback_enabled: bool = False
     user_feedback: Optional[bool] = None
     user_feedback_actual_price: Optional[float] = None
+    majority_anchor: Optional[str] = None
+    ensemble_breakdown: Optional[list] = None
     notes: list[str] = field(default_factory=list)
 
 

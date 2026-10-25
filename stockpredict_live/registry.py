@@ -1,22 +1,73 @@
 from .contracts import ModelCapability, LivePredictionRequest, Phase8ValidationError
 
+_COMMON_INTERVALS = ("1m", "5m", "15m", "30m", "60m")
+_COMMON_WINDOWS = tuple(range(1, 241))
+_COMMON_HORIZONS = tuple(range(1, 121))
 
 MODEL_CAPABILITIES = {
+    "all_models_ensemble": ModelCapability(
+        model_id="all_models_ensemble",
+        model_name="All Models (Combined / Ensemble)",
+        active=True,
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
+    ),
     "xgboost_regressor_v1": ModelCapability(
         model_id="xgboost_regressor_v1",
         model_name="XGBoost Regressor",
         active=True,
-        supported_intervals=("1m",),
-        supported_input_windows=(30,),
-        supported_horizons=(5,),
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
+    ),
+    "random_forest_regressor_v1": ModelCapability(
+        model_id="random_forest_regressor_v1",
+        model_name="Random Forest Regressor",
+        active=True,
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
+    ),
+    "polynomial_regressor_v1": ModelCapability(
+        model_id="polynomial_regressor_v1",
+        model_name="Polynomial Regression",
+        active=True,
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
+    ),
+    "xgboost_classifier_v1": ModelCapability(
+        model_id="xgboost_classifier_v1",
+        model_name="XGBoost Classifier",
+        active=True,
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
+    ),
+    "random_forest_classifier_v1": ModelCapability(
+        model_id="random_forest_classifier_v1",
+        model_name="Random Forest Classifier",
+        active=True,
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
+    ),
+    "logistic_regression_v1": ModelCapability(
+        model_id="logistic_regression_v1",
+        model_name="Logistic Regression",
+        active=True,
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
     ),
     "cnn_v1": ModelCapability(
         model_id="cnn_v1",
         model_name="CNN",
         active=False,
-        supported_intervals=("1m",),
-        supported_input_windows=(30,),
-        supported_horizons=(5,),
+        supported_intervals=_COMMON_INTERVALS,
+        supported_input_windows=_COMMON_WINDOWS,
+        supported_horizons=_COMMON_HORIZONS,
     ),
 }
 

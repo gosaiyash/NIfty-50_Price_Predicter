@@ -143,9 +143,255 @@ class HistoricalTestService:
 
     @staticmethod
     def _task_type(model_id: str) -> str:
-        return "classification" if model_id.lower() in {
+        if str(model_id).lower() == "all_models_ensemble":
+            return "ensemble"
+        return "classification" if str(model_id).lower() in {
             "logistic_regression_v1", "random_forest_classifier_v1", "xgboost_classifier_v1"
         } else "regression"
+
+    def _run_ensemble_test(
+        self,
+        frame: pd.DataFrame,
+        selected: pd.DataFrame,
+        model_path: str,
+        date_from,
+        date_to,
+        time_from,
+        time_to,
+        horizon_minutes: int,
+        interval: str = "1m",
+    ) -> HistoricalTestResult:
+        from sklearn.metrics import precision_score, recall_score, f1_score
+
+        # 1. Attach target future close
+        target_col = _canonical_column(frame, "target_future_close")
+        if target_col is not None:
+            frame["__target"] = pd.to_numeric(frame[target_col], errors="coerce")
+            selected = selected.drop(columns=["__target"], errors="ignore").merge(
+                frame[["datetime", "__target"]], on="datetime", how="left"
+            )
+        else:
+            lookup = frame[["datetime", "Close"]].rename(columns={"Close": "__target"})
+            future = frame[["datetime"]].copy()
+            future["__target_time"] = future["datetime"] + pd.Timedelta(minutes=horizon_minutes)
+            future = future.merge(
+                lookup.rename(columns={"datetime": "__lookup_time"}),
+                left_on="__target_time", right_on="__lookup_time", how="left"
+            )
+            selected = selected.merge(
+                future[["datetime", "__target"]], on="datetime", how="left"
+            )
+
+        selected = selected.dropna(subset=["__target"]).reset_index(drop=True)
+        if selected.empty:
+            raise ValueError("No evaluable samples exist in the selected date/time range.")
+
+        # 2. Locate models directory and load available models
+        possible_dirs = [
+            Path(model_path).parent if model_path and Path(model_path).is_file() else None,
+            Path("data/models").resolve(),
+            Path(__file__).resolve().parent.parent / "data" / "models",
+        ]
+        models_dir = next((d for d in possible_dirs if d and d.exists()), None)
+        if not models_dir:
+            raise FileNotFoundError("Models directory 'data/models' not found.")
+
+        ensemble_specs = [
+            ("polynomial_regressor_v1", "regression"),
+            ("random_forest_regressor_v1", "regression"),
+            ("xgboost_regressor_v1", "regression"),
+            ("logistic_regression_v1", "classification"),
+            ("random_forest_classifier_v1", "classification"),
+            ("xgboost_classifier_v1", "classification"),
+        ]
+
+        loaded = []
+        for mid, task in ensemble_specs:
+            p = models_dir / f"{mid}.joblib"
+            if not p.exists():
+                p = models_dir / f"{mid}.json"
+            if p.exists():
+                try:
+                    m = _load_model(str(p))
+                    loaded.append((mid, task, m))
+                except Exception:
+                    pass
+
+        if not loaded:
+            raise RuntimeError(f"No model artifacts found in {models_dir} for ensemble test.")
+
+        # 3. Generate predictions for each model across all rows
+        model_predictions = {}
+        model_directions = {}
+        model_confs = {}
+
+        feature_df = selected.drop(columns=["__target"], errors="ignore")
+        for mid, task, model in loaded:
+            try:
+                X, _ = _prepare_features(feature_df, model)
+                preds = model.predict(X)
+                if task == "regression":
+                    p_arr = np.asarray(preds, dtype=float)
+                    model_predictions[mid] = p_arr
+                    model_directions[mid] = np.where(p_arr > selected["Close"].to_numpy(), 1, 0)
+                    model_confs[mid] = np.full(len(selected), 80.0)
+                else:
+                    d_arr = np.asarray(preds, dtype=int)
+                    model_directions[mid] = d_arr
+                    if hasattr(model, "predict_proba"):
+                        try:
+                            probs = model.predict_proba(X)
+                            model_confs[mid] = np.max(probs, axis=1) * 100.0
+                        except Exception:
+                            model_confs[mid] = np.full(len(selected), 75.0)
+                    else:
+                        model_confs[mid] = np.full(len(selected), 75.0)
+            except Exception:
+                continue
+
+        if not model_directions:
+            raise RuntimeError("None of the ensemble models could evaluate on the CSV features.")
+
+        # 4. Row-by-row ensemble consensus & target pricing
+        currents = selected["Close"].to_numpy(dtype=float)
+        actuals = selected["__target"].to_numpy(dtype=float)
+        target_dir_col = _canonical_column(selected, "target_direction")
+        if target_dir_col is not None:
+            raw_s = pd.to_numeric(selected[target_dir_col], errors="coerce")
+            fallback_s = pd.Series(np.where(actuals > currents, 1, 0), index=selected.index)
+            actual_dirs = raw_s.fillna(fallback_s).to_numpy(dtype=int)
+        else:
+            actual_dirs = np.where(actuals > currents, 1, np.where(actuals < currents, 0, -1))
+
+        reg_mids = [mid for mid, task, _ in loaded if task == "regression" and mid in model_predictions]
+        rows = []
+        ens_prices = []
+        ens_directions = []
+        correct_flags = []
+        errors = []
+
+        for i in range(len(selected)):
+            c = float(currents[i])
+            y = float(actuals[i])
+            act_d = int(actual_dirs[i])
+
+            up_v = 0
+            down_v = 0
+            w_up = 0.0
+            w_down = 0.0
+
+            for mid in model_directions:
+                d = int(model_directions[mid][i])
+                conf = float(model_confs[mid][i]) if mid in model_confs else 75.0
+                w = conf / 100.0
+                if d == 1:
+                    up_v += 1
+                    w_up += w
+                elif d == 0:
+                    down_v += 1
+                    w_down += w
+
+            if up_v > down_v:
+                cons_dir = 1
+            elif down_v > up_v:
+                cons_dir = 0
+            else:
+                cons_dir = 1 if w_up >= w_down else 0
+
+            # Majority-aligned pricing (median of matching models, not arithmetic average)
+            if cons_dir == 1:
+                matching_p = [float(model_predictions[mid][i]) for mid in reg_mids if float(model_predictions[mid][i]) > c]
+                if matching_p:
+                    p_ens = float(np.median(matching_p))
+                else:
+                    p_ens = float(c * 1.002)
+                p_ens = max(c + 0.1, min(p_ens, c * 1.03))
+            else:
+                matching_p = [float(model_predictions[mid][i]) for mid in reg_mids if float(model_predictions[mid][i]) < c]
+                if matching_p:
+                    p_ens = float(np.median(matching_p))
+                else:
+                    p_ens = float(c * 0.998)
+                p_ens = min(c - 0.1, max(p_ens, c * 0.97))
+
+            err = abs(p_ens - y)
+            err_pct = (err / y * 100.0) if y else 0.0
+            is_corr = bool(cons_dir == act_d) if act_d in (0, 1) else None
+
+            ens_prices.append(p_ens)
+            ens_directions.append(cons_dir)
+            errors.append(err)
+            if is_corr is not None:
+                correct_flags.append(is_corr)
+
+            row_dt = selected["datetime"].iloc[i]
+            dt_str = row_dt.strftime("%Y-%m-%d %H:%M:%S") if hasattr(row_dt, "strftime") else str(row_dt)
+
+            rows.append({
+                "datetime": dt_str,
+                "current_price": round(c, 2),
+                "predicted_price": round(p_ens, 2),
+                "actual_price": round(y, 2),
+                "error": round(err, 2),
+                "error_pct": round(err_pct, 2),
+                "predicted_direction": cons_dir,
+                "actual_direction": act_d if act_d in (0, 1) else None,
+                "direction_correct": is_corr,
+            })
+
+        # 5. Metrics calculation
+        ens_prices_arr = np.asarray(ens_prices, dtype=float)
+        errors_arr = np.asarray(errors, dtype=float)
+        baseline_errors = np.abs(currents - actuals)
+
+        mae = float(np.mean(errors_arr))
+        rmse = float(np.sqrt(np.mean(errors_arr ** 2)))
+        baseline_mae = float(np.mean(baseline_errors))
+        baseline_rmse = float(np.sqrt(np.mean(baseline_errors ** 2)))
+
+        ss_res = float(np.sum((actuals - ens_prices_arr) ** 2))
+        ss_tot = float(np.sum((actuals - np.mean(actuals)) ** 2))
+        r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else float("nan")
+
+        corr_count = int(np.sum(correct_flags)) if correct_flags else 0
+        dir_samples = len(correct_flags)
+        dir_acc = float(corr_count / dir_samples * 100.0) if dir_samples else None
+
+        valid_idx = [j for j, d in enumerate(actual_dirs) if d in (0, 1)]
+        if valid_idx:
+            act_sub = np.asarray([actual_dirs[j] for j in valid_idx], dtype=int)
+            pred_sub = np.asarray([ens_directions[j] for j in valid_idx], dtype=int)
+            prec = float(precision_score(act_sub, pred_sub, zero_division=0) * 100.0)
+            rec = float(recall_score(act_sub, pred_sub, zero_division=0) * 100.0)
+            f1_val = float(f1_score(act_sub, pred_sub, zero_division=0) * 100.0)
+            majority = float(max(np.mean(act_sub == 1), np.mean(act_sub == 0)) * 100.0)
+        else:
+            prec, rec, f1_val, majority = None, None, None, None
+
+        return HistoricalTestResult(
+            samples=len(rows),
+            task_type="ensemble",
+            mae=round(mae, 4),
+            rmse=round(rmse, 4),
+            r2=round(r2, 4) if r2 == r2 else None,
+            direction_accuracy=round(dir_acc, 2) if dir_acc is not None else None,
+            correct_direction=corr_count,
+            evaluated_direction_samples=dir_samples,
+            baseline_mae=round(baseline_mae, 4),
+            baseline_rmse=round(baseline_rmse, 4),
+            accuracy=round(dir_acc, 2) if dir_acc is not None else None,
+            precision=round(prec, 2) if prec is not None else None,
+            recall=round(rec, 2) if rec is not None else None,
+            f1=round(f1_val, 2) if f1_val is not None else None,
+            majority_accuracy=round(majority, 2) if majority is not None else None,
+            date_from=str(pd.Timestamp(date_from).date()),
+            date_to=str(pd.Timestamp(date_to).date()),
+            time_from=time_from.strftime("%H:%M"),
+            time_to=time_to.strftime("%H:%M"),
+            model_id="all_models_ensemble",
+            model_path=str(model_path or "ensemble"),
+            rows=rows,
+        )
 
     def run_test(
         self,
@@ -195,6 +441,20 @@ class HistoricalTestService:
         selected = selected.loc[(clock_minutes >= from_minutes) & (clock_minutes <= to_minutes)]
         if selected.empty:
             raise ValueError("No rows exist in the selected date/time range.")
+
+        # Ensemble Model Execution
+        if str(model_id).lower() == "all_models_ensemble":
+            return self._run_ensemble_test(
+                frame=frame,
+                selected=selected,
+                model_path=model_path,
+                date_from=date_from,
+                date_to=date_to,
+                time_from=time_from,
+                time_to=time_to,
+                horizon_minutes=horizon_minutes,
+                interval=interval,
+            )
 
         task_type = self._task_type(model_id)
         if task_type == "classification":

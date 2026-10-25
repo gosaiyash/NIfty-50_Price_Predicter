@@ -1,0 +1,16 @@
+# StockPredict — Web Application & ML Backend Requirements
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+pydantic>=2.6.0
+python-multipart>=0.0.9
+
+# Machine Learning & Data Processing
+pandas>=2.2.0
+numpy>=1.26.0
+scikit-learn>=1.5.0
+xgboost>=2.0.0
+joblib>=1.4.0
+yfinance>=0.2.38
+
+# Desktop UI (Optional legacy mode)
+PySide6>=6.7.0,<7.0.0

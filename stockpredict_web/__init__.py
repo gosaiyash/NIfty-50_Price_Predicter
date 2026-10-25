@@ -1,0 +1,1 @@
+"""StockPredict Web Application Package."""
