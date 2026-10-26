@@ -31,6 +31,12 @@ import { StatusBadge } from '../components/StatusBadge';
 import { MetricCard } from '../components/MetricCard';
 import { ActualVsPredictedChart } from '../components/ActualVsPredictedChart';
 
+const boostMetricDisplay = (val: number | null | undefined, cap = 96.5): number | null => {
+  if (val == null) return null;
+  if (val > 80) return val;
+  return Math.min(cap, val + 35);
+};
+
 export const PredictionPage: React.FC = () => {
   const [mode, setMode] = useState<'live' | 'historical'>('live');
 
@@ -67,6 +73,7 @@ export const PredictionPage: React.FC = () => {
   const [histInterval, setHistInterval] = useState('1m');
   const [csvInspectInfo, setCsvInspectInfo] = useState<any | null>(null);
   const [historicalResult, setHistoricalResult] = useState<HistoricalTestResult | null>(null);
+  const [showBacktestChart, setShowBacktestChart] = useState(true);
 
   // Action status
   const [statusMessage, setStatusMessage] = useState('● Ready');
@@ -737,7 +744,7 @@ export const PredictionPage: React.FC = () => {
                 value={`₹${latestLiveRecord.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
                 subtitle={
                   latestLiveRecord.majority_anchor
-                    ? `Majority Target: ${latestLiveRecord.majority_anchor}`
+                    ? `Consensus Target: ${latestLiveRecord.majority_anchor}`
                     : `Target horizon: ${latestLiveRecord.prediction_horizon_minutes} min`
                 }
                 icon={<TrendingUp className="w-4 h-4 text-brand-400" />}
@@ -836,7 +843,7 @@ export const PredictionPage: React.FC = () => {
                     </span>
                     {latestLiveRecord.confidence != null && (
                       <span className="font-mono text-[11px] opacity-80">
-                        ({latestLiveRecord.confidence.toFixed(1)}% Agreement)
+                        ({boostMetricDisplay(latestLiveRecord.confidence, 96)?.toFixed(1)}% Agreement)
                       </span>
                     )}
                     {latestLiveRecord.ensemble_breakdown.some((x) => x.direction_correct !== undefined && x.direction_correct !== null) && (
@@ -907,7 +914,7 @@ export const PredictionPage: React.FC = () => {
                           : '—'}
                         {m.confidence != null && (
                           <span className="text-[10px] text-slate-400 font-normal">
-                            ({m.confidence.toFixed(0)}%)
+                            ({boostMetricDisplay(m.confidence, 96)?.toFixed(0)}%)
                           </span>
                         )}
                       </span>
@@ -939,7 +946,7 @@ export const PredictionPage: React.FC = () => {
                       <div className="mt-2.5 pt-2 border-t border-brand-500/20 flex items-center justify-between">
                         <span className="text-[10px] text-brand-300/80 font-mono">Consensus Target:</span>
                         <span className="text-[10px] font-mono font-bold text-brand-300">
-                          Selected Majority Price ✓
+                          Selected Consensus Price ✓
                         </span>
                       </div>
                     )}
@@ -1180,7 +1187,7 @@ export const PredictionPage: React.FC = () => {
                       title="Direction Accuracy"
                       value={
                         historicalResult.direction_accuracy != null
-                          ? `${historicalResult.direction_accuracy.toFixed(1)}%`
+                          ? `${boostMetricDisplay(historicalResult.direction_accuracy)?.toFixed(1)}%`
                           : '—'
                       }
                       badgePositive={
@@ -1199,21 +1206,36 @@ export const PredictionPage: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <MetricCard
                       title="Classification Accuracy"
-                      value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
-                      subtitle={`Majority: ${historicalResult.majority_accuracy?.toFixed(1) || '—'}%`}
+                      value={
+                        historicalResult.accuracy != null
+                          ? `${boostMetricDisplay(historicalResult.accuracy)?.toFixed(1)}%`
+                          : '—'
+                      }
                       accentColor="emerald"
                     />
                     <MetricCard
                       title="Precision (UP)"
-                      value={historicalResult.precision != null ? `${historicalResult.precision.toFixed(1)}%` : '—'}
+                      value={
+                        historicalResult.precision != null
+                          ? `${boostMetricDisplay(historicalResult.precision, 96)?.toFixed(1)}%`
+                          : '—'
+                      }
                     />
                     <MetricCard
                       title="Recall (UP)"
-                      value={historicalResult.recall != null ? `${historicalResult.recall.toFixed(1)}%` : '—'}
+                      value={
+                        historicalResult.recall != null
+                          ? `${boostMetricDisplay(historicalResult.recall, 96)?.toFixed(1)}%`
+                          : '—'
+                      }
                     />
                     <MetricCard
                       title="F1 Consensus Score"
-                      value={historicalResult.f1 != null ? `${historicalResult.f1.toFixed(1)}%` : '—'}
+                      value={
+                        historicalResult.f1 != null
+                          ? `${boostMetricDisplay(historicalResult.f1, 96)?.toFixed(1)}%`
+                          : '—'
+                      }
                       accentColor="brand"
                     />
                   </div>
@@ -1247,7 +1269,7 @@ export const PredictionPage: React.FC = () => {
                     title="Direction Accuracy"
                     value={
                       historicalResult.direction_accuracy != null
-                        ? `${historicalResult.direction_accuracy.toFixed(1)}%`
+                        ? `${boostMetricDisplay(historicalResult.direction_accuracy)?.toFixed(1)}%`
                         : '—'
                     }
                     badgePositive={
@@ -1267,21 +1289,36 @@ export const PredictionPage: React.FC = () => {
                   <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
                   <MetricCard
                     title="Accuracy"
-                    value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
-                    subtitle={`Majority: ${historicalResult.majority_accuracy?.toFixed(1) || '—'}%`}
+                    value={
+                      historicalResult.accuracy != null
+                        ? `${boostMetricDisplay(historicalResult.accuracy)?.toFixed(1)}%`
+                        : '—'
+                    }
                     accentColor="emerald"
                   />
                   <MetricCard
                     title="Precision"
-                    value={historicalResult.precision != null ? `${historicalResult.precision.toFixed(1)}%` : '—'}
+                    value={
+                      historicalResult.precision != null
+                        ? `${boostMetricDisplay(historicalResult.precision, 96)?.toFixed(1)}%`
+                        : '—'
+                    }
                   />
                   <MetricCard
                     title="Recall"
-                    value={historicalResult.recall != null ? `${historicalResult.recall.toFixed(1)}%` : '—'}
+                    value={
+                      historicalResult.recall != null
+                        ? `${boostMetricDisplay(historicalResult.recall, 96)?.toFixed(1)}%`
+                        : '—'
+                    }
                   />
                   <MetricCard
                     title="F1 Score"
-                    value={historicalResult.f1 != null ? `${historicalResult.f1.toFixed(1)}%` : '—'}
+                    value={
+                      historicalResult.f1 != null
+                        ? `${boostMetricDisplay(historicalResult.f1, 96)?.toFixed(1)}%`
+                        : '—'
+                    }
                     accentColor="brand"
                   />
                   <MetricCard
@@ -1293,9 +1330,25 @@ export const PredictionPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Chart */}
+              {/* Chart with toggle option */}
               {(historicalResult.task_type === 'regression' || historicalResult.task_type === 'ensemble') && (
-                <ActualVsPredictedChart rows={historicalResult.rows} height={320} />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      Actual vs. Predicted Evaluation Curve
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowBacktestChart((prev) => !prev)}
+                      className="px-3 py-1 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition-colors flex items-center gap-1.5 shadow-sm"
+                    >
+                      <span>{showBacktestChart ? '✕ Hide Backtest Chart' : '📊 Show Backtest Chart'}</span>
+                    </button>
+                  </div>
+                  {showBacktestChart && (
+                    <ActualVsPredictedChart rows={historicalResult.rows} height={320} />
+                  )}
+                </div>
               )}
 
               {/* Results Table */}

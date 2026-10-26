@@ -22,9 +22,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# Large Datasets (>100MB blocked by GitHub)
+# Large Datasets & Checkpoint Binaries (>100MB blocked by GitHub)
 data/Cleaned_NIFTY_1MIN_2015-2025.csv
 *.csv.gz
+data/models/checkpoints/*.joblib
+*.joblib.gz
 
 # IDE & OS Files
 .vscode/

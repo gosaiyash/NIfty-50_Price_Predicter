@@ -10,6 +10,7 @@ import {
   ToggleLeft,
   ToggleRight,
   Info,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { SettingsData } from '../types';
@@ -24,6 +25,8 @@ export const SettingsPage: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [showConfirmClear, setShowConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -68,6 +71,22 @@ export const SettingsPage: React.FC = () => {
       setError(err.message || 'Failed to save settings');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    setClearing(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await api.clearHistory();
+      setSuccess(res.message || 'All prediction history successfully cleared.');
+      setShowConfirmClear(false);
+      await loadSettings();
+    } catch (err: any) {
+      setError(err.message || 'Failed to clear prediction history');
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -218,6 +237,66 @@ export const SettingsPage: React.FC = () => {
               <span className="text-slate-400 block mb-1">Trained Models Registered</span>
               <span className="text-cyan-400 font-semibold">{settings.total_models} Models in Registry</span>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Database History Maintenance */}
+      {settings && (
+        <div className="glass-panel rounded-xl p-5 border border-slate-800 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-400" />
+                Database History Maintenance
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Permanently purge all recorded prediction history and user feedback from the SQLite database
+              </p>
+            </div>
+            <span className="text-xs font-mono px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300 w-fit">
+              {settings.total_predictions} records stored
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-rose-950/20 border border-rose-900/40">
+            <div>
+              <span className="text-xs font-semibold text-rose-300 block">Clear Predicted History Ledger</span>
+              <span className="text-[11px] text-slate-400 block mt-0.5">
+                Resets the predictions table, deletes associated evaluation data and refreshes all metrics.
+              </span>
+            </div>
+
+            {showConfirmClear ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={clearing}
+                  onClick={handleClearHistory}
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition disabled:opacity-50"
+                >
+                  {clearing ? 'Clearing…' : 'Yes, Confirm Clear'}
+                </button>
+                <button
+                  type="button"
+                  disabled={clearing}
+                  onClick={() => setShowConfirmClear(false)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowConfirmClear(true)}
+                disabled={clearing}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold shadow-md transition disabled:opacity-50 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear History</span>
+              </button>
+            )}
           </div>
         </div>
       )}

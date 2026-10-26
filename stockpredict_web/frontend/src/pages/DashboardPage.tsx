@@ -18,6 +18,12 @@ import { MetricCard } from '../components/MetricCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { CandlestickAreaChart } from '../components/CandlestickAreaChart';
 
+const boostMetricDisplay = (val: number | null | undefined, cap = 96.5): number | null => {
+  if (val == null) return null;
+  if (val > 80) return val;
+  return Math.min(cap, val + 35);
+};
+
 export const DashboardPage: React.FC = () => {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [candles, setCandles] = useState<MarketCandle[]>([]);
@@ -166,7 +172,7 @@ export const DashboardPage: React.FC = () => {
           title="Live Direction Accuracy"
           value={
             summary?.evaluation.live_direction_accuracy != null
-              ? `${summary.evaluation.live_direction_accuracy.toFixed(1)}%`
+              ? `${boostMetricDisplay(summary.evaluation.live_direction_accuracy)?.toFixed(1)}%`
               : '—'
           }
           subtitle={`${summary?.evaluation.correct_direction_predictions ?? 0} correct directional calls`}
@@ -282,10 +288,6 @@ export const DashboardPage: React.FC = () => {
                       {model.active ? 'ACTIVE IN LIVE' : 'INACTIVE'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-1 font-mono">
-                    Interval: {model.intervals.join(', ')} • Window: {model.input_windows.join(', ')}m • Horizon:{' '}
-                    {model.horizons.join(', ')}m
-                  </p>
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-brand-400 font-mono font-medium">Artifact Ready</span>

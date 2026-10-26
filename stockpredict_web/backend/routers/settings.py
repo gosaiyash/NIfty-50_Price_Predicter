@@ -62,3 +62,19 @@ def update_application_settings(req: SettingsUpdateRequest):
         services.settings.set("default_prediction_horizon_minutes", str(req.default_prediction_horizon_minutes))
 
     return get_application_settings()
+
+
+@router.post("/clear-history")
+def clear_prediction_history():
+    """Clear all stored prediction history and feedback from the database."""
+    services = get_services()
+    try:
+        deleted_count = services.prediction_repository.clear_all()
+        return {
+            "status": "SUCCESS",
+            "message": f"Successfully cleared {deleted_count} prediction history records from the database.",
+            "deleted_count": deleted_count,
+        }
+    except Exception as exc:
+        logger.error(f"Failed to clear history: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc))

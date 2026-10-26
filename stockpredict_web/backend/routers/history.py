@@ -121,3 +121,20 @@ def evaluate_history_pending():
     except Exception as exc:
         logger.error(f"History evaluation failed: {exc}")
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/clear")
+def clear_all_history():
+    """Clear all stored prediction history and feedback."""
+    services = get_services()
+    try:
+        deleted_count = services.prediction_repository.clear_all()
+        return {
+            "status": "SUCCESS",
+            "message": f"Successfully cleared {deleted_count} prediction history records.",
+            "deleted_count": deleted_count,
+        }
+    except Exception as exc:
+        logger.error(f"History clear failed: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc))
+

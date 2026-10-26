@@ -201,4 +201,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  clearHistory: () =>
+    request<{ status: string; message: string; deleted_count: number }>('/settings/clear-history', {
+      method: 'POST',
+    }),
 };

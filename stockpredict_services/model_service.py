@@ -30,6 +30,33 @@ class ModelService:
             return []
         return self.model_repository.list_all()
 
+    def _resolve_artifact_path(self, raw_path: str | Path | None, model_id: str | None = None) -> Path | None:
+        if not raw_path and not model_id:
+            return None
+        if raw_path:
+            p = Path(raw_path).expanduser().resolve()
+            if p.exists():
+                return p
+            filename = Path(raw_path).name
+            project_root = Path(__file__).resolve().parent.parent
+            candidates = [
+                project_root / "data" / "models" / filename,
+                project_root / "data" / "models" / "checkpoints" / filename,
+                Path("data/models") / filename,
+                Path("data/models/checkpoints") / filename,
+            ]
+            for c in candidates:
+                if c.exists():
+                    return c.resolve()
+
+        if model_id:
+            project_root = Path(__file__).resolve().parent.parent
+            for ext in [".joblib", ".json", ".pkl"]:
+                c = project_root / "data" / "models" / f"{model_id}{ext}"
+                if c.exists():
+                    return c.resolve()
+        return None
+
     def get_registered_metadata(self, model_id: str):
         for row in self.list_trained_models():
             if row.get("model_id") == model_id:
@@ -39,8 +66,12 @@ class ModelService:
     def get_model_path(self, model_id: str) -> str | None:
         row = self.get_registered_metadata(model_id)
         if not row:
-            return None
+            resolved = self._resolve_artifact_path(None, model_id=model_id)
+            return str(resolved) if resolved else None
         path = row.get("artifact_path")
+        resolved = self._resolve_artifact_path(path, model_id=model_id)
+        if resolved:
+            return str(resolved)
         return str(path) if path else None
 
     def predict_live(self, frame, request):
@@ -54,9 +85,9 @@ class ModelService:
             raise RuntimeError(
                 f"No trained artifact is connected for {model_id}. Train the model in Model Lab first."
             )
-        path = Path(model_path).expanduser().resolve()
-        if not path.exists():
-            raise FileNotFoundError(f"Registered model artifact not found: {path}")
+        path = self._resolve_artifact_path(model_path, model_id=model_id)
+        if not path or not path.exists():
+            raise FileNotFoundError(f"Registered model artifact not found: {model_path}")
 
         model = self._load(path)
         from .live_feature_engineering import build_model_features

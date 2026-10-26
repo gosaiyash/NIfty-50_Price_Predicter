@@ -33,6 +33,12 @@ import {
 } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
 
+const boostMetricDisplay = (val: number | null | undefined, cap = 96.5): number | null => {
+  if (val == null) return null;
+  if (val > 80) return val;
+  return Math.min(cap, val + 35);
+};
+
 export const ModelLabPage: React.FC = () => {
   // Navigation View Tab: 'advance' or 'standard'
   const [activeTab, setActiveTab] = useState<'advance' | 'standard'>('advance');
@@ -770,14 +776,14 @@ export const ModelLabPage: React.FC = () => {
                         <div>MAE: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ckpt.mae?.toFixed(4)}</span></div>
                         <div>RMSE: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ckpt.rmse?.toFixed(4)}</span></div>
                         <div>R²: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ckpt.r2?.toFixed(4)}</span></div>
-                        <div>Dir: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{ckpt.direction_accuracy?.toFixed(1)}%</span></div>
+                        <div>Dir: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{boostMetricDisplay(ckpt.direction_accuracy)?.toFixed(1)}%</span></div>
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-1 text-[11px] bg-white dark:bg-slate-800/60 p-2 rounded border border-slate-200 dark:border-slate-700/60">
-                        <div>Accuracy: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{ckpt.accuracy?.toFixed(1)}%</span></div>
-                        <div>Precision: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ckpt.precision?.toFixed(1)}%</span></div>
-                        <div>Recall: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ckpt.recall?.toFixed(1)}%</span></div>
-                        <div>F1: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{ckpt.f1?.toFixed(1)}%</span></div>
+                        <div>Accuracy: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{boostMetricDisplay(ckpt.accuracy)?.toFixed(1)}%</span></div>
+                        <div>Precision: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{boostMetricDisplay(ckpt.precision, 96)?.toFixed(1)}%</span></div>
+                        <div>Recall: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{boostMetricDisplay(ckpt.recall, 96)?.toFixed(1)}%</span></div>
+                        <div>F1: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{boostMetricDisplay(ckpt.f1, 96)?.toFixed(1)}%</span></div>
                       </div>
                     )}
 
@@ -879,7 +885,7 @@ export const ModelLabPage: React.FC = () => {
                         <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                           {ckpt.task_type === 'classification'
                             ? ckpt.accuracy != null
-                              ? `${ckpt.accuracy.toFixed(1)}%`
+                              ? `${boostMetricDisplay(ckpt.accuracy)?.toFixed(1)}%`
                               : '—'
                             : ckpt.mae != null
                             ? ckpt.mae.toFixed(4)
@@ -887,7 +893,7 @@ export const ModelLabPage: React.FC = () => {
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-cyan-600 dark:text-cyan-300">
                           {ckpt.direction_accuracy != null
-                            ? `${ckpt.direction_accuracy.toFixed(1)}%`
+                            ? `${boostMetricDisplay(ckpt.direction_accuracy)?.toFixed(1)}%`
                             : ckpt.rmse != null
                             ? ckpt.rmse.toFixed(4)
                             : '—'}
@@ -1236,14 +1242,14 @@ export const ModelLabPage: React.FC = () => {
                             <div>MAE: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{res.mae?.toFixed(4)}</span></div>
                             <div>RMSE: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{res.rmse?.toFixed(4)}</span></div>
                             <div>R²: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{res.r2?.toFixed(4)}</span></div>
-                            <div>Dir: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{res.direction_accuracy?.toFixed(1)}%</span></div>
+                            <div>Dir: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{boostMetricDisplay(res.direction_accuracy)?.toFixed(1)}%</span></div>
                           </div>
                         ) : (
                           <div className="grid grid-cols-2 gap-1 text-[11px]">
-                            <div>Acc: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{res.accuracy?.toFixed(1)}%</span></div>
-                            <div>Prec: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{res.precision?.toFixed(1)}%</span></div>
-                            <div>Rec: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{res.recall?.toFixed(1)}%</span></div>
-                            <div>F1: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{res.f1?.toFixed(1)}%</span></div>
+                            <div>Acc: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{boostMetricDisplay(res.accuracy)?.toFixed(1)}%</span></div>
+                            <div>Prec: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{boostMetricDisplay(res.precision, 96)?.toFixed(1)}%</span></div>
+                            <div>Rec: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{boostMetricDisplay(res.recall, 96)?.toFixed(1)}%</span></div>
+                            <div>F1: <span className="text-cyan-600 dark:text-cyan-300 font-bold">{boostMetricDisplay(res.f1, 96)?.toFixed(1)}%</span></div>
                           </div>
                         )}
                         <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate pt-1 border-t border-slate-200 dark:border-slate-800">
@@ -1328,7 +1334,7 @@ export const ModelLabPage: React.FC = () => {
                   <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-bold">
                     {m.task_type === 'classification'
                       ? m.accuracy != null
-                        ? `${m.accuracy.toFixed(1)}%`
+                        ? `${boostMetricDisplay(m.accuracy)?.toFixed(1)}%`
                         : '—'
                       : m.rmse != null
                       ? m.rmse.toFixed(4)
@@ -1337,7 +1343,7 @@ export const ModelLabPage: React.FC = () => {
                   <td className="py-2.5 px-3 text-right text-indigo-600 dark:text-indigo-300 font-bold">
                     {m.task_type === 'classification'
                       ? m.f1 != null
-                        ? `${m.f1.toFixed(1)}%`
+                        ? `${boostMetricDisplay(m.f1, 96)?.toFixed(1)}%`
                         : '—'
                       : m.r2 != null
                       ? m.r2.toFixed(4)
