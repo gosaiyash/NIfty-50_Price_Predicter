@@ -1,0 +1,44 @@
+[
+  {
+    "model": "polynomial_regressor_v1",
+    "passed": true,
+    "samples": 41,
+    "direction_accuracy": 58.536585365853654,
+    "price_score": 74.41856759537575
+  },
+  {
+    "model": "random_forest_regressor_v1",
+    "passed": true,
+    "samples": 103,
+    "direction_accuracy": 60.19417475728155,
+    "price_score": 99.92112593654781
+  },
+  {
+    "model": "xgboost_regressor_v1",
+    "passed": true,
+    "samples": 103,
+    "direction_accuracy": 52.42718446601942,
+    "price_score": 99.89101179419917
+  },
+  {
+    "model": "logistic_regression_v1",
+    "passed": true,
+    "samples": 90,
+    "direction_accuracy": 56.666666666666664,
+    "price_score": 99.74543702009014
+  },
+  {
+    "model": "random_forest_classifier_v1",
+    "passed": true,
+    "samples": 30,
+    "direction_accuracy": 66.66666666666666,
+    "price_score": 99.66293313994002
+  },
+  {
+    "model": "xgboost_classifier_v1",
+    "passed": true,
+    "samples": 69,
+    "direction_accuracy": 76.81159420289855,
+    "price_score": 99.7398108348462
+  }
+]

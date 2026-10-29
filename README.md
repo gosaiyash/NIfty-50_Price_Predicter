@@ -92,6 +92,28 @@ Live Prediction        Model Training         Evaluation
 
 ## 3. Running the Application
 
+### Download the trained models
+
+The trained model binaries are stored with Git LFS because several exceed GitHub's normal file-size limit. After cloning, install Git LFS and download the model files before starting the application:
+
+```bash
+git lfs install
+git lfs pull
+```
+
+The current model files total approximately 1.1 GB. The large training CSV is excluded from Git; add your dataset locally to train new models.
+
+### Replay experiments and results
+
+The web interface supports selecting several individual models, comparing their date-range results, and viewing each model's chart. Results include direction accuracy and price accuracy; classifier prices are direction-based projections.
+
+Reproducible experiment scripts and frozen market snapshots are included under `experiments/`:
+
+- [Individual model settings comparison](experiments/replay_settings_results/REPORT.md)
+- [Direction accuracy on 30-day live replay data](experiments/direction_accuracy_30d_results/REPORT.md)
+
+These reports contain measured results for the saved model versions and describe sampling limitations.
+
 ### Option A: Launch the Web Application (Recommended)
 
 Run the unified Python server from the root build directory:
@@ -99,6 +121,8 @@ Run the unified Python server from the root build directory:
 ```bash
 python run_stockpredict_web.py --port 8000
 ```
+
+If port 8000 is already serving StockPredict, stop that server with `Ctrl+C` in its original terminal before relaunching. The launcher will not silently switch ports, which keeps the UI and API on the same server.
 
 Open your browser at:
 - **Web Application**: [http://127.0.0.1:8000](http://127.0.0.1:8000)

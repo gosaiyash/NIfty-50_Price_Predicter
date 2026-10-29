@@ -306,7 +306,8 @@ class PredictionPage(BasePage):
         self.hist_mae = self._metric(metrics_grid, "MAE", "—", add_to_row=False)
         self.hist_rmse = self._metric(metrics_grid, "RMSE", "—", add_to_row=False)
         self.hist_r2 = self._metric(metrics_grid, "R²", "—", add_to_row=False)
-        self.hist_direction = self._metric(metrics_grid, "Direction accuracy", "—", add_to_row=False)
+        self.hist_reg_acc = self._metric(metrics_grid, "Regression accuracy", "—", add_to_row=False)
+        self.hist_error_rate = self._metric(metrics_grid, "Avg error rate", "—", add_to_row=False)
         self.hist_metrics_card.add(metrics_grid)
 
         baseline_label = QLabel("Persistence baseline: —")
@@ -568,9 +569,10 @@ class PredictionPage(BasePage):
         self.hist_mae.setText(f"{result.mae:.4f}")
         self.hist_rmse.setText(f"{result.rmse:.4f}")
         self.hist_r2.setText("—" if result.r2 != result.r2 else f"{result.r2:.6f}")
-        self.hist_direction.setText(
-            "—" if result.direction_accuracy is None else f"{result.direction_accuracy:.2f}%"
-        )
+        reg_acc = getattr(result, "regression_accuracy", None)
+        err_rate = getattr(result, "avg_error_rate", None)
+        self.hist_reg_acc.setText("—" if reg_acc is None else f"{reg_acc:.2f}%")
+        self.hist_error_rate.setText("—" if err_rate is None else f"{err_rate:.2f}%")
         self.baseline_label.setText(
             f"Persistence baseline • MAE {result.baseline_mae:.4f} • RMSE {result.baseline_rmse:.4f}"
         )

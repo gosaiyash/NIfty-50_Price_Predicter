@@ -37,7 +37,7 @@ def is_stockpredict_running(host: str, port: int) -> bool:
         req = urllib.request.Request(f"http://{host}:{port}/api/health", headers={"User-Agent": "StockPredict-Probe"})
         with urllib.request.urlopen(req, timeout=0.8) as resp:
             data = json.loads(resp.read().decode())
-            return data.get("status") == "ok"
+            return data.get("status") == "HEALTHY"
     except Exception:
         return False
 
@@ -52,17 +52,11 @@ def main():
     port = args.port
     if is_port_in_use(args.host, port):
         if is_stockpredict_running(args.host, port):
-            print("=" * 65)
-            print(f"[Notice] StockPredict Web is ALREADY RUNNING on http://{args.host}:{port}")
-            print(f"-> You can view it right now in your browser at: http://{args.host}:{port}")
-            print("=" * 65)
+            print(f"StockPredict is already running on http://{args.host}:{port}.")
+            print("Stop that server with Ctrl+C in its terminal, then rerun this command to load the latest backend routes.")
         else:
-            print(f"[Warning] Port {port} is occupied by another process.")
-
-        # Automatically select the next available port
-        new_port = find_available_port(args.host, port + 1)
-        print(f"-> Automatically switching to available port: {new_port}")
-        port = new_port
+            print(f"Port {port} is already in use. Stop its process or choose a free port with --port.")
+        return
 
     print("=" * 65)
     print("[StockPredict Web Application]")

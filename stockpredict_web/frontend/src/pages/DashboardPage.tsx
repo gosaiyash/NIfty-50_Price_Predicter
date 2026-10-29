@@ -1,22 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  TrendingUp,
-  Activity,
-  Layers,
-  CheckCircle,
-  Clock,
-  Sparkles,
-  RefreshCw,
-  AlertCircle,
-  Database,
-  ArrowUpRight,
-  ArrowDownRight,
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { DashboardSummary, MarketCandle } from '../types';
-import { MetricCard } from '../components/MetricCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { CandlestickAreaChart } from '../components/CandlestickAreaChart';
+
+const price = (value: number | null | undefined) => value == null
+  ? '—'
+  : `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const timeLabel = (value: string) => value.replace('T', ' ').slice(0, 16);
 
 export const DashboardPage: React.FC = () => {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -24,7 +18,9 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastRefreshed, setLastRefreshed] = useState<string>('');
+  const [lastRefreshed, setLastRefreshed] = useState('');
+  const [showModelRegistry, setShowModelRegistry] = useState(false);
+  const [showLatestPredictionDetails, setShowLatestPredictionDetails] = useState(false);
 
   const loadData = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -36,9 +32,9 @@ export const DashboardPage: React.FC = () => {
       ]);
       setSummary(sumRes);
       setCandles(candleRes.candles || []);
-      setLastRefreshed(new Date().toLocaleTimeString());
+      setLastRefreshed(new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date()));
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch dashboard data');
+      setError(err.message || 'Could not load the Overview.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -47,316 +43,146 @@ export const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
-    // Auto-refresh every 60 seconds
-    const interval = setInterval(() => {
-      loadData();
-    }, 60000);
-    return () => clearInterval(interval);
+    const refreshTimer = setInterval(() => loadData(), 60000);
+    return () => clearInterval(refreshTimer);
   }, [loadData]);
 
+  useEffect(() => {
+    api.getSettings().then((settings) => {
+      setShowModelRegistry(settings.show_model_registry ?? false);
+      setShowLatestPredictionDetails(settings.show_latest_prediction_details ?? false);
+    }).catch(() => {
+      setShowModelRegistry(false);
+      setShowLatestPredictionDetails(false);
+    });
+  }, []);
+
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-slate-400">
-        <RefreshCw className="w-8 h-8 animate-spin text-brand-500 mb-3" />
-        <p className="text-sm font-medium">Connecting to StockPredict backend services…</p>
-        <p className="text-xs text-slate-400 mt-1">Reading SQLite repositories and market stream</p>
-      </div>
-    );
+    return <div className="glass-panel flex min-h-[42vh] flex-col items-center justify-center rounded-xl border border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <RefreshCw className="mb-3 h-6 w-6 animate-spin text-brand-500" />
+      <p className="text-sm font-medium">Loading market overview…</p>
+    </div>;
   }
 
   const latestPred = summary?.recent_predictions?.[0];
-  const priceChange = summary?.nifty_1m_change;
-  const priceChangePct = summary?.nifty_1m_change_pct;
-  const isPositiveChange = (priceChange || 0) >= 0;
+  const change = summary?.nifty_1m_change;
+  const changePct = summary?.nifty_1m_change_pct;
+  const isPositiveChange = (change ?? 0) >= 0;
+  const connected = summary?.market_status === 'CONNECTED';
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner Status */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl glass-panel border border-slate-800 shadow-md">
+    <div className="space-y-5">
+      <section className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3.5 dark:border-slate-800">
         <div className="flex items-center gap-3">
-          <span className="w-2.5 h-2.5 rounded-full bg-brand-400 animate-pulse glow-emerald" />
+          <span className={`h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
           <div>
-            <span className="text-sm font-semibold text-white tracking-tight">
-              Backend Connected • Live Quant Telemetry Active
-            </span>
-            <p className="text-xs text-slate-400">
-              {summary?.market_status === 'CONNECTED'
-                ? 'Streaming real yfinance 1-minute NIFTY 50 prices. No fabricated data.'
-                : summary?.market_status}
-            </p>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">{connected ? 'Market data connected' : 'Market data unavailable'}</p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{connected ? 'NIFTY 50 market feed is responding.' : 'The latest market feed could not be reached.'}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-400 font-mono">
-          {lastRefreshed && <span className="hidden sm:inline">Updated: {lastRefreshed}</span>}
-          <button
-            onClick={() => loadData(true)}
-            disabled={refreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-850 hover:bg-obsidian-800 text-slate-200 border border-slate-700/80 transition shadow-sm"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-brand-400' : ''}`} />
-            <span>Refresh</span>
+        <div className="flex items-center gap-3">
+          {lastRefreshed && <span className="hidden text-xs text-slate-500 sm:inline">Updated {lastRefreshed} IST</span>}
+          <button type="button" onClick={() => loadData(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />{refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
-      </div>
+      </section>
 
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-rose-300 text-sm flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 flex-shrink-0" />
-          <span>{error}</span>
+      {error && <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"><AlertCircle className="h-4 w-4 shrink-0" />{error}</div>}
+
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="glass-panel rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">NIFTY 50 · Current close</p>
+          <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{price(summary?.latest_nifty_close)}</p>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Latest available index price</p>
         </div>
-      )}
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
-        <MetricCard
-          title="NIFTY 50"
-          value={
-            summary?.latest_nifty_close != null
-              ? `₹${summary.latest_nifty_close.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-              : '—'
-          }
-          subtitle="Real spot close price"
-          icon={<TrendingUp className="w-4 h-4 text-brand-400" />}
-          accentColor="brand"
-        />
-
-        <MetricCard
-          title="Latest 1m Change"
-          value={
-            priceChange != null
-              ? `${isPositiveChange ? '+' : ''}${priceChange.toFixed(2)}`
-              : '—'
-          }
-          badge={priceChangePct != null ? `${isPositiveChange ? '+' : ''}${priceChangePct.toFixed(3)}%` : undefined}
-          badgePositive={isPositiveChange}
-          subtitle="Compared to previous 1m candle"
-          icon={
-            isPositiveChange ? (
-              <ArrowUpRight className="w-4 h-4 text-brand-400" />
-            ) : (
-              <ArrowDownRight className="w-4 h-4 text-rose-400" />
-            )
-          }
-          accentColor={isPositiveChange ? 'emerald' : 'rose'}
-        />
-
-        <MetricCard
-          title="Latest Prediction"
-          value={
-            latestPred?.predicted_price != null
-              ? `₹${latestPred.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-              : '—'
-          }
-          badge={latestPred?.status}
-          badgePositive={latestPred?.status === 'EVALUATED'}
-          subtitle={latestPred ? `Model: ${latestPred.model_id}` : 'No prediction recorded'}
-          icon={<Sparkles className="w-4 h-4 text-terminal-400" />}
-          accentColor="cyan"
-        />
-
-        <MetricCard
-          title="Evaluated Predictions"
-          value={summary?.evaluation.evaluated_predictions ?? 0}
-          subtitle={`Total logged: ${summary?.evaluation.total_predictions ?? 0} predictions`}
-          icon={<CheckCircle className="w-4 h-4 text-brand-400" />}
-          accentColor="emerald"
-        />
-
-        <MetricCard
-          title="Live Direction Accuracy"
-          value={
-            summary?.evaluation.live_direction_accuracy != null
-              ? `${summary.evaluation.live_direction_accuracy.toFixed(1)}%`
-              : '—'
-          }
-          subtitle={`${summary?.evaluation.correct_direction_predictions ?? 0} correct directional calls`}
-          icon={<Activity className="w-4 h-4 text-amber-400" />}
-          accentColor="amber"
-        />
-      </div>
-
-      {/* Main Interactive Candlestick Area Chart */}
-      <CandlestickAreaChart candles={candles} height={340} />
-
-      {/* Two Detailed Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Latest Prediction Details */}
-        <div className="glass-panel rounded-xl p-5 border border-slate-800 shadow-md">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Clock className="w-4 h-4 text-brand-400" />
-              Latest Prediction Details
-            </h3>
+        <div className="glass-panel rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">1-minute change</p>
+          <div className="mt-3 flex items-baseline gap-2">
+            <p className={`text-3xl font-semibold tracking-tight tabular-nums ${isPositiveChange ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>{change == null ? '—' : `${isPositiveChange ? '+' : ''}${change.toFixed(2)}`}</p>
+            {change != null && (isPositiveChange ? <ArrowUpRight className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> : <ArrowDownRight className="h-4 w-4 text-rose-600 dark:text-rose-400" />)}
+          </div>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{changePct == null ? 'Percentage change unavailable' : `${isPositiveChange ? '+' : ''}${changePct.toFixed(3)}% from previous candle`}</p>
+        </div>
+        <div className="glass-panel rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Latest estimate</p>
             {latestPred && <StatusBadge status={latestPred.status} />}
           </div>
+          <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{price(latestPred?.predicted_price)}</p>
+          <p className="mt-2 truncate text-xs text-slate-500 dark:text-slate-400">{latestPred ? `Model: ${latestPred.model_id}` : 'No prediction recorded yet'}</p>
+        </div>
+      </section>
 
-          {latestPred ? (
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-obsidian-900/70 border border-slate-800/80 font-mono">
-                <div>
-                  <span className="text-slate-400 block">Prediction ID</span>
-                  <span className="text-white font-medium">{latestPred.prediction_id}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Active Model</span>
-                  <span className="text-terminal-300 font-medium">{latestPred.model_id}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Target Predicted Price</span>
-                  <span className="text-terminal-400 font-bold text-sm">
-                    {latestPred.predicted_price != null
-                      ? `₹${latestPred.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                      : '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Actual Realized Price</span>
-                  <span className="text-brand-400 font-bold text-sm">
-                    {latestPred.actual_price != null
-                      ? `₹${latestPred.actual_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                      : 'Pending target time'}
-                  </span>
-                </div>
-              </div>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="glass-panel flex items-center justify-between gap-4 rounded-xl border border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div><p className="text-xs font-medium text-slate-500 dark:text-slate-400">Evaluated predictions</p><p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{summary?.evaluation.evaluated_predictions ?? 0}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-500 dark:text-slate-400">Total recorded</p><p className="mt-1 text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200">{summary?.evaluation.total_predictions ?? 0}</p></div>
+        </div>
+        <div className="glass-panel flex items-center justify-between gap-4 rounded-xl border border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div><p className="text-xs font-medium text-slate-500 dark:text-slate-400">Directional accuracy</p><p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{summary?.evaluation.live_direction_accuracy != null ? `${summary.evaluation.live_direction_accuracy.toFixed(1)}%` : '—'}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-500 dark:text-slate-400">Correct calls</p><p className="mt-1 text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200">{summary?.evaluation.correct_direction_predictions ?? 0}</p></div>
+        </div>
+      </section>
 
-              <div className="grid grid-cols-2 gap-2 text-slate-300 font-mono text-[11px]">
-                <div>
-                  <span className="text-slate-400">Prediction Time: </span>
-                  {latestPred.prediction_time.replace('T', ' ').substring(0, 19)}
-                </div>
-                <div>
-                  <span className="text-slate-400">Target Time: </span>
-                  {latestPred.target_time.replace('T', ' ').substring(0, 19)}
-                </div>
-                <div>
-                  <span className="text-slate-400">Price Error: </span>
-                  {latestPred.price_error != null
-                    ? `₹${latestPred.price_error.toFixed(2)} (${latestPred.price_error_pct?.toFixed(3)}%)`
-                    : '—'}
-                </div>
-                <div>
-                  <span className="text-slate-400">Direction Correct: </span>
-                  {latestPred.direction_correct != null
-                    ? latestPred.direction_correct
-                      ? 'YES (Correct)'
-                      : 'NO (Wrong)'
-                    : '—'}
-                </div>
+      <CandlestickAreaChart candles={candles} height={340} />
+
+      {(showLatestPredictionDetails || showModelRegistry) && (
+        <section className={`grid grid-cols-1 gap-4 ${showLatestPredictionDetails && showModelRegistry ? 'xl:grid-cols-2' : ''}`}>
+          {showLatestPredictionDetails && (
+            <div className="glass-panel rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+                <div><h3 className="text-sm font-semibold text-slate-900 dark:text-white">Latest prediction details</h3><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Timing and realized outcome</p></div>
+                {latestPred && <StatusBadge status={latestPred.status} />}
               </div>
-            </div>
-          ) : (
-            <div className="py-8 text-center text-slate-400 text-xs">
-              No live predictions recorded yet. Create one from the Prediction tab.
+              {latestPred ? <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4">
+                <div><dt className="text-xs text-slate-500">Prediction time</dt><dd className="mt-1 text-sm text-slate-800 dark:text-slate-200">{timeLabel(latestPred.prediction_time)}</dd></div>
+                <div><dt className="text-xs text-slate-500">Target time</dt><dd className="mt-1 text-sm text-slate-800 dark:text-slate-200">{timeLabel(latestPred.target_time)}</dd></div>
+                <div><dt className="text-xs text-slate-500">Predicted price</dt><dd className="mt-1 text-sm font-medium text-slate-900 dark:text-white">{price(latestPred.predicted_price)}</dd></div>
+                <div><dt className="text-xs text-slate-500">Actual price</dt><dd className="mt-1 text-sm font-medium text-slate-900 dark:text-white">{price(latestPred.actual_price)}</dd></div>
+                <div><dt className="text-xs text-slate-500">Price error</dt><dd className="mt-1 text-sm text-slate-800 dark:text-slate-200">{latestPred.price_error_pct != null ? `${latestPred.price_error_pct.toFixed(2)}%` : '—'}</dd></div>
+                <div><dt className="text-xs text-slate-500">Direction</dt><dd className="mt-1 text-sm text-slate-800 dark:text-slate-200">{latestPred.direction_correct == null ? 'Pending' : latestPred.direction_correct ? 'Correct' : 'Incorrect'}</dd></div>
+              </dl> : <p className="py-8 text-sm text-slate-500">No predictions recorded yet.</p>}
             </div>
           )}
-        </div>
-
-        {/* Model Capabilities */}
-        <div className="glass-panel rounded-xl p-5 border border-slate-800 shadow-md">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Layers className="w-4 h-4 text-terminal-400" />
-              Live Model Registry Status
-            </h3>
-            <span className="text-xs font-mono text-slate-400">
-              {summary?.available_models.length || 0} Registered
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {summary?.available_models.map((model) => (
-              <div
-                key={model.model_id}
-                className="p-3 rounded-lg bg-obsidian-900/70 border border-slate-800 flex items-center justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">{model.model_name || model.name}</span>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium ${
-                        model.active
-                          ? 'bg-brand-500/10 text-brand-400 border border-brand-500/20'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {model.active ? 'ACTIVE IN LIVE' : 'INACTIVE'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1 font-mono">
-                    Interval: {model.intervals.join(', ')} • Window: {model.input_windows.join(', ')}m • Horizon:{' '}
-                    {model.horizons.join(', ')}m
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs text-brand-400 font-mono font-medium">Artifact Ready</span>
-                </div>
+          {showModelRegistry && (
+            <div className="glass-panel rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+                <div><h3 className="text-sm font-semibold text-slate-900 dark:text-white">Available models</h3><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Models enabled for live predictions</p></div>
+                <span className="text-xs tabular-nums text-slate-500">{summary?.available_models.length || 0}</span>
               </div>
-            ))}
-          </div>
-        </div>
-      </div>
+              <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                {summary?.available_models.map((model) => <div key={model.model_id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{model.model_name || model.name}</p><p className="mt-1 text-xs text-slate-500">{model.intervals.join(', ')} intervals · {model.input_windows.join(', ')} min input</p></div>
+                  <span className={`shrink-0 text-xs font-medium ${model.active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}`}>{model.active ? 'Available' : 'Inactive'}</span>
+                </div>)}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
-      {/* Recent Predictions Table */}
-      <div className="glass-panel rounded-xl p-5 border border-slate-800">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Database className="w-4 h-4 text-emerald-400" />
-              Recent Predictions Ledger
-            </h3>
-            <p className="text-xs text-slate-400">Latest predictions stored in local SQLite database</p>
-          </div>
+      <section className="glass-panel overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div><h3 className="text-sm font-semibold text-slate-900 dark:text-white">Recent predictions</h3><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">The latest forecasts and their outcomes</p></div>
+          <Link to="/history" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-200">View history <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
-
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-slate-900/80 text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-800">
-              <tr>
-                <th className="py-3 px-4">Time</th>
-                <th className="py-3 px-4">Model</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Predicted</th>
-                <th className="py-3 px-4 text-right">Actual</th>
-                <th className="py-3 px-4 text-right">Error %</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 text-slate-300">
-              {summary?.recent_predictions && summary.recent_predictions.length > 0 ? (
-                summary.recent_predictions.slice(0, 10).map((row) => (
-                  <tr key={row.prediction_id} className="hover:bg-slate-800/40 transition">
-                    <td className="py-2.5 px-4 text-slate-400">
-                      {row.prediction_time.replace('T', ' ').substring(0, 19)}
-                    </td>
-                    <td className="py-2.5 px-4 text-white font-medium">{row.model_id}</td>
-                    <td className="py-2.5 px-4">
-                      <StatusBadge status={row.status} />
-                    </td>
-                    <td className="py-2.5 px-4 text-right text-cyan-400 font-semibold">
-                      {row.predicted_price != null
-                        ? `₹${row.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                        : '—'}
-                    </td>
-                    <td className="py-2.5 px-4 text-right text-emerald-400 font-semibold">
-                      {row.actual_price != null
-                        ? `₹${row.actual_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                        : '—'}
-                    </td>
-                    <td className="py-2.5 px-4 text-right text-slate-400">
-                      {row.price_error_pct != null ? `${row.price_error_pct.toFixed(3)}%` : '—'}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400 font-sans text-xs">
-                    No predictions recorded yet.
-                  </td>
-                </tr>
-              )}
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:bg-slate-900/70 dark:text-slate-400"><tr><th className="px-4 py-3">Time</th><th className="px-4 py-3">Model</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Forecast</th><th className="px-4 py-3 text-right">Actual</th><th className="px-4 py-3 text-right">Error</th></tr></thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800/80 dark:text-slate-300">
+              {summary?.recent_predictions?.length ? summary.recent_predictions.slice(0, 8).map((row) => <tr key={row.prediction_id} className="transition hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">{timeLabel(row.prediction_time)}</td>
+                <td className="px-4 py-3 text-xs font-medium text-slate-800 dark:text-slate-200">{row.model_id}</td>
+                <td className="px-4 py-3"><StatusBadge status={row.status} /></td>
+                <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-900 dark:text-slate-100">{price(row.predicted_price)}</td>
+                <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-emerald-700 dark:text-emerald-400">{price(row.actual_price)}</td>
+                <td className="px-4 py-3 text-right text-xs tabular-nums text-slate-500">{row.price_error_pct != null ? `${row.price_error_pct.toFixed(2)}%` : '—'}</td>
+              </tr>) : <tr><td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-500">No predictions recorded yet.</td></tr>}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

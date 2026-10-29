@@ -9,6 +9,7 @@ class ModelService:
         self.registry = registry
         self.model_repository = model_repository
         self._cache = {}
+        self._model_path_cache = {}
 
     def list_available_models(self):
         if self.registry is None:
@@ -30,6 +31,33 @@ class ModelService:
             return []
         return self.model_repository.list_all()
 
+    def _resolve_artifact_path(self, raw_path: str | Path | None, model_id: str | None = None) -> Path | None:
+        if not raw_path and not model_id:
+            return None
+        if raw_path:
+            p = Path(raw_path).expanduser().resolve()
+            if p.exists():
+                return p
+            filename = Path(raw_path).name
+            project_root = Path(__file__).resolve().parent.parent
+            candidates = [
+                project_root / "data" / "models" / filename,
+                project_root / "data" / "models" / "checkpoints" / filename,
+                Path("data/models") / filename,
+                Path("data/models/checkpoints") / filename,
+            ]
+            for c in candidates:
+                if c.exists():
+                    return c.resolve()
+
+        if model_id:
+            project_root = Path(__file__).resolve().parent.parent
+            for ext in [".joblib", ".json", ".pkl"]:
+                c = project_root / "data" / "models" / f"{model_id}{ext}"
+                if c.exists():
+                    return c.resolve()
+        return None
+
     def get_registered_metadata(self, model_id: str):
         for row in self.list_trained_models():
             if row.get("model_id") == model_id:
@@ -37,11 +65,25 @@ class ModelService:
         return None
 
     def get_model_path(self, model_id: str) -> str | None:
+        cached = self._model_path_cache.get(model_id)
+        if cached and Path(cached).exists():
+            return cached
         row = self.get_registered_metadata(model_id)
         if not row:
-            return None
+            resolved = self._resolve_artifact_path(None, model_id=model_id)
+            result = str(resolved) if resolved else None
+            if result:
+                self._model_path_cache[model_id] = result
+            return result
         path = row.get("artifact_path")
-        return str(path) if path else None
+        resolved = self._resolve_artifact_path(path, model_id=model_id)
+        if resolved:
+            result = str(resolved)
+        else:
+            result = str(path) if path else None
+        if result:
+            self._model_path_cache[model_id] = result
+        return result
 
     def predict_live(self, frame, request):
         if request.model_id == "all_models_ensemble":
@@ -54,9 +96,9 @@ class ModelService:
             raise RuntimeError(
                 f"No trained artifact is connected for {model_id}. Train the model in Model Lab first."
             )
-        path = Path(model_path).expanduser().resolve()
-        if not path.exists():
-            raise FileNotFoundError(f"Registered model artifact not found: {path}")
+        path = self._resolve_artifact_path(model_path, model_id=model_id)
+        if not path or not path.exists():
+            raise FileNotFoundError(f"Registered model artifact not found: {model_path}")
 
         model = self._load(path)
         from .live_feature_engineering import build_model_features
@@ -80,7 +122,6 @@ class ModelService:
             raise RuntimeError("Insufficient live history to construct model features.")
 
         current = float(frame["Close"].iloc[-1])
-        meta = self.get_registered_metadata(model_id) or {}
         task_type = "classification" if "classifier" in model_id.lower() or "logistic" in model_id.lower() else "regression"
 
         import numpy as np

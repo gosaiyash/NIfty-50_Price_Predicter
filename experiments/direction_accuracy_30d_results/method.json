@@ -1,0 +1,47 @@
+{
+  "elapsed_seconds": 180.51945030000024,
+  "settings_tested": 3360,
+  "windows": [
+    30,
+    45,
+    60,
+    75,
+    90,
+    105,
+    120,
+    135,
+    150,
+    165,
+    180,
+    195,
+    210,
+    225,
+    240
+  ],
+  "horizons": "Every candle-size multiple through 120 minutes",
+  "source_manifest": "C:\\Users\\DELL\\Downloads\\Nifty-50\\experiments\\replay_settings_results\\manifest.json",
+  "ranking_min_app_samples": 30,
+  "ranking_min_full_samples": 60,
+  "skipped_windows": [
+    {
+      "interval": "60m",
+      "past_data": 195,
+      "reason": "Insufficient historical candles"
+    },
+    {
+      "interval": "60m",
+      "past_data": 210,
+      "reason": "Insufficient historical candles"
+    },
+    {
+      "interval": "60m",
+      "past_data": 225,
+      "reason": "Insufficient historical candles"
+    },
+    {
+      "interval": "60m",
+      "past_data": 240,
+      "reason": "Insufficient historical candles"
+    }
+  ]
+}

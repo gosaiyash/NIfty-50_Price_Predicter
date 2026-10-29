@@ -87,6 +87,23 @@ def get_prediction_history(
     return HistoryResponse(total=total, items=items)
 
 
+@router.delete("/predictions")
+def clear_prediction_history():
+    """Delete all saved prediction history and related feedback records."""
+    services = get_services()
+    try:
+        deleted_count = services.prediction_repository.clear_history()
+        live_service = getattr(services.predictions, "live_prediction_service", None)
+        store = getattr(live_service, "store", None)
+        records = getattr(store, "records", None)
+        if isinstance(records, dict):
+            records.clear()
+        return {"status": "SUCCESS", "deleted_count": deleted_count}
+    except Exception as exc:
+        logger.error(f"Clearing prediction history failed: {exc}")
+        raise HTTPException(status_code=500, detail="Could not clear prediction history.")
+
+
 @router.post("/feedback")
 def submit_user_feedback(req: UserFeedbackRequest):
     """Save user trading feedback for a prediction record."""

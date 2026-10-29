@@ -1,23 +1,19 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   TrendingUp,
   History,
   Play,
   RotateCw,
   Search,
-  CheckCircle2,
   Clock,
-  Timer,
   ShieldCheck,
   Target,
   Crosshair,
   AlertCircle,
   FileSpreadsheet,
-  Layers,
   Activity,
-  ArrowRight,
   Calendar,
-  Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client';
 import {
@@ -30,9 +26,19 @@ import {
 import { StatusBadge } from '../components/StatusBadge';
 import { MetricCard } from '../components/MetricCard';
 import { ActualVsPredictedChart } from '../components/ActualVsPredictedChart';
+import { PredictionModelSelect } from '../components/PredictionModelSelect';
+import { priceAccuracy } from '../utils/predictionMetrics';
+
+const isClassificationModel = (modelId: string) => /classifier|logistic/i.test(modelId);
 
 export const PredictionPage: React.FC = () => {
-  const [mode, setMode] = useState<'live' | 'historical'>('live');
+  const [searchParams] = useSearchParams();
+  const mode = searchParams.get('mode') === 'historical' ? 'historical' : 'live';
+
+  // Advance Mode preference (stored in SQLite backend and localStorage)
+  const [advancedMode, setAdvancedMode] = useState<boolean>(() => {
+    return localStorage.getItem('stockpredict_advanced_mode') === 'true';
+  });
 
   // Models
   const [liveModels, setLiveModels] = useState<any[]>([]);
@@ -44,16 +50,27 @@ export const PredictionPage: React.FC = () => {
   const [interval, setIntervalVal] = useState('1m');
   const [inputWindow, setInputWindow] = useState(30);
   const [horizon, setHorizon] = useState(5);
-  const [selectedLiveModel, setSelectedLiveModel] = useState('');
+  const [selectedLiveModels, setSelectedLiveModels] = useState<string[]>([]);
+  const [livePredictionResults, setLivePredictionResults] = useState<LivePredictionRecord[]>([]);
+  const [runProgress, setRunProgress] = useState<{ current: number; total: number } | null>(null);
   const [marketWindowCandles, setMarketWindowCandles] = useState<MarketCandle[]>([]);
   const [latestLiveRecord, setLatestLiveRecord] = useState<LivePredictionRecord | null>(null);
 
   // Live Replay & Point-in-Time State
-  const [liveStreamMode, setLiveStreamMode] = useState<'realtime' | 'replay'>('replay');
+  const [liveStreamMode, setLiveStreamMode] = useState<'realtime' | 'replay'>('realtime');
   const [replayPeriod, setReplayPeriod] = useState<'7d' | '30d'>('7d');
   const [dataAvailability, setDataAvailability] = useState<DataAvailability | null>(null);
   const [replayDate, setReplayDate] = useState<string>('');
   const [replayTime, setReplayTime] = useState<string>('14:30');
+  const [replayTestMode, setReplayTestMode] = useState<'point' | 'range'>('point');
+  const [rangeDateFrom, setRangeDateFrom] = useState('');
+  const [rangeDateTo, setRangeDateTo] = useState('');
+  const [replayRangeResult, setReplayRangeResult] = useState<HistoricalTestResult | null>(null);
+  const [replayRangeResults, setReplayRangeResults] = useState<HistoricalTestResult[]>([]);
+  const modelName = (id: string) => {
+    const model = liveModels.find((item) => item.model_id === id);
+    return model?.model_name || model?.name || id;
+  };
 
   // Historical Mode State
   const [selectedCsvPath, setSelectedCsvPath] = useState('');
@@ -68,24 +85,65 @@ export const PredictionPage: React.FC = () => {
   const [csvInspectInfo, setCsvInspectInfo] = useState<any | null>(null);
   const [historicalResult, setHistoricalResult] = useState<HistoricalTestResult | null>(null);
 
+  // Computed Regression Accuracy & Avg Error Rate for Historical predictions
+  const computedAvgErrorRate = React.useMemo(() => {
+    if (historicalResult?.avg_error_rate != null) {
+      return historicalResult.avg_error_rate;
+    }
+    if (historicalResult?.rows && historicalResult.rows.length > 0) {
+      const validRows = historicalResult.rows.filter(
+        (r) => r.error_pct != null && !isNaN(r.error_pct)
+      );
+      if (validRows.length > 0) {
+        const sum = validRows.reduce((acc, r) => acc + (r.error_pct || 0), 0);
+        return sum / validRows.length;
+      }
+    }
+    if (historicalResult?.mae != null && historicalResult?.rows && historicalResult.rows.length > 0) {
+      const actuals = historicalResult.rows.map((r) => r.actual_price).filter((p): p is number => p != null && p > 0);
+      if (actuals.length > 0) {
+        const avgActual = actuals.reduce((a, b) => a + b, 0) / actuals.length;
+        return (historicalResult.mae / avgActual) * 100;
+      }
+    }
+    return null;
+  }, [historicalResult]);
+
+  const computedRegressionAccuracy = React.useMemo(() => {
+    if (historicalResult?.regression_accuracy != null) {
+      return historicalResult.regression_accuracy;
+    }
+    if (computedAvgErrorRate != null) {
+      return Math.max(0, 100 - computedAvgErrorRate);
+    }
+    return null;
+  }, [historicalResult, computedAvgErrorRate]);
+
   // Action status
   const [statusMessage, setStatusMessage] = useState('● Ready');
   const [loading, setLoading] = useState(false);
+  const [activeAction, setActiveAction] = useState<'preview' | 'prediction' | 'evaluate' | 'range-test' | 'inspect' | 'historical-test' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Load initial options
   useEffect(() => {
     const init = async () => {
       try {
-        const [modelsRes, filesRes] = await Promise.all([
+        const [modelsRes, filesRes, settingsRes] = await Promise.all([
           api.getPredictionModels(),
           api.listDatasetFiles(),
+          api.getSettings().catch(() => null),
         ]);
+
+        if (settingsRes && settingsRes.advanced_mode !== undefined) {
+          setAdvancedMode(Boolean(settingsRes.advanced_mode));
+          localStorage.setItem('stockpredict_advanced_mode', settingsRes.advanced_mode ? 'true' : 'false');
+        }
 
         setLiveModels(modelsRes.live_models || []);
         if (modelsRes.live_models?.length > 0) {
-          const ensemble = modelsRes.live_models.find((x: any) => x.model_id === 'all_models_ensemble');
-          setSelectedLiveModel(ensemble ? ensemble.model_id : modelsRes.live_models[0].model_id);
+          const firstIndividual = modelsRes.live_models.find((x: any) => x.model_id !== 'all_models_ensemble');
+          setSelectedLiveModels([firstIndividual?.model_id || modelsRes.live_models[0].model_id]);
         }
 
         setHistoricalModels(modelsRes.historical_models || []);
@@ -113,6 +171,9 @@ export const PredictionPage: React.FC = () => {
       setDataAvailability(avail);
       if (avail.trading_dates && avail.trading_dates.length > 0) {
         setReplayDate((prev) => (avail.trading_dates.includes(prev) ? prev : avail.trading_dates[0]));
+        const ascending = [...avail.trading_dates].sort();
+        setRangeDateFrom((prev) => ascending.includes(prev) ? prev : ascending[0]);
+        setRangeDateTo((prev) => ascending.includes(prev) ? prev : ascending[ascending.length - 1]);
       }
       if (avail.default_time) {
         setReplayTime((prev) => prev || avail.default_time || '14:30');
@@ -129,38 +190,10 @@ export const PredictionPage: React.FC = () => {
   // Handle replay period change (7d vs 30d)
   const handlePeriodChange = (newPeriod: '7d' | '30d') => {
     setReplayPeriod(newPeriod);
-    if (newPeriod === '30d' && interval === '1m') {
-      setIntervalVal('5m');
-    }
+    setIntervalVal(newPeriod === '30d' ? '5m' : '1m');
   };
 
   // Calculate dynamic start time, prediction cutoff, and target time
-  const calculateReplayTimes = () => {
-    if (!replayDate || !replayTime) return null;
-    try {
-      const [h, m] = replayTime.split(':').map((x) => parseInt(x, 10));
-      const predDt = new Date(`${replayDate}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`);
-      const startDt = new Date(predDt.getTime() - inputWindow * 60 * 1000);
-      const targetDt = new Date(predDt.getTime() + horizon * 60 * 1000);
-
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const formatTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-      const formatDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-      return {
-        start: formatTime(startDt),
-        prediction: formatTime(predDt),
-        target: formatTime(targetDt),
-        targetDate: formatDate(targetDt),
-        fullTargetStr: `${formatDate(targetDt)} ${formatTime(targetDt)}`,
-      };
-    } catch {
-      return null;
-    }
-  };
-
-  const replayTimes = calculateReplayTimes();
-
   // Update hist model path when model changed
   const handleHistoricalModelChange = (modelId: string) => {
     setSelectedHistModelId(modelId);
@@ -179,6 +212,7 @@ export const PredictionPage: React.FC = () => {
   // Live: Load Market Window
   const handleLoadMarketWindow = async () => {
     setLoading(true);
+    setActiveAction('preview');
     setError(null);
     setStatusMessage('● Loading real market window…');
     try {
@@ -191,56 +225,63 @@ export const PredictionPage: React.FC = () => {
       setStatusMessage('● Market window load failed');
     } finally {
       setLoading(false);
+      setActiveAction(null);
     }
   };
 
-  // Live: Run Prediction
+  // Run selected models independently, preserving results if another model fails.
   const handleRunPrediction = async () => {
+    if (!selectedLiveModels.length) {
+      setError('Select at least one model before creating a prediction.');
+      return;
+    }
     setLoading(true);
+    setActiveAction('prediction');
     setError(null);
-    setStatusMessage('● Running live model inference…');
+    setLatestLiveRecord(null);
+    setLivePredictionResults([]);
+    const ids = [...selectedLiveModels];
+    const completed: LivePredictionRecord[] = [];
+    const failures: string[] = [];
+    const pointInTime = liveStreamMode === 'replay' && replayDate && replayTime ? `${replayDate} ${replayTime}:00` : undefined;
     try {
-      const pit = liveStreamMode === 'replay' && replayDate && replayTime ? `${replayDate} ${replayTime}:00` : undefined;
-      const record = await api.createLivePrediction({
-        symbol,
-        interval,
-        input_window_minutes: inputWindow,
-        prediction_horizon_minutes: horizon,
-        model_id: selectedLiveModel,
-        point_in_time: pit,
-        replay_period: replayPeriod,
-      });
-      setLatestLiveRecord(record);
-      if (record.status === 'EVALUATED') {
-        const correctBadge = record.direction_correct ? 'Correct ✓' : 'Wrong ✗';
-        const modelCount = record.ensemble_breakdown
-          ? ` • Models Correct: ${record.ensemble_breakdown.filter((x) => x.direction_correct === true).length}/${record.ensemble_breakdown.length}`
-          : '';
-        setStatusMessage(
-          `● Replay Verified • Target: ₹${record.actual_price?.toFixed(2)} • Error: ${record.price_error_pct?.toFixed(2)}% • Direction: ${correctBadge}${modelCount}`
-        );
-      } else if (record.is_market_open === false || (record.display_status && record.display_status.includes('CLOSED'))) {
-        setStatusMessage(`● Market Closed • Target scheduled for ${record.target_time.replace('T', ' ')} IST`);
-      } else {
-        setStatusMessage(`● Prediction created (${record.prediction_id}) • Target arrives at ${record.target_time.replace('T', ' ').substring(11, 19)} IST`);
+      for (const [index, modelId] of ids.entries()) {
+        setRunProgress({ current: index + 1, total: ids.length });
+        setStatusMessage(`Running ${modelName(modelId)} (${index + 1}/${ids.length})...`);
+        try {
+          const record = await api.createLivePrediction({
+            symbol, interval, input_window_minutes: inputWindow,
+            prediction_horizon_minutes: horizon, model_id: modelId,
+            point_in_time: pointInTime, replay_period: replayPeriod,
+          });
+          completed.push(record);
+          setLivePredictionResults([...completed]);
+          if (completed.length === 1) setLatestLiveRecord(record);
+        } catch (err: any) {
+          failures.push(`${modelName(modelId)}: ${err.message || 'Prediction failed'}`);
+        }
       }
-    } catch (err: any) {
-      setError(err.message || 'Live prediction failed');
-      setStatusMessage('● Live prediction error');
+      setError(failures.length ? failures.join('; ') : null);
+      setStatusMessage(`Completed ${completed.length} of ${ids.length} model predictions${failures.length ? `; ${failures.length} failed` : ''}.`);
     } finally {
       setLoading(false);
+      setActiveAction(null);
+      setRunProgress(null);
     }
   };
 
   // Live: Evaluate Pending
   const handleEvaluatePending = async () => {
     setLoading(true);
+    setActiveAction('evaluate');
     setStatusMessage('● Checking pending predictions against actual market prices…');
     try {
       const res = await api.evaluatePending();
       if (res.evaluated_count > 0) {
         setStatusMessage(`● Evaluated ${res.evaluated_count} prediction(s)`);
-        setLatestLiveRecord(res.evaluated_predictions[0]);
+        const evaluated = new Map(res.evaluated_predictions.map((record) => [record.prediction_id, record]));
+        setLivePredictionResults((records) => records.map((record) => evaluated.get(record.prediction_id) || record));
+        setLatestLiveRecord((record) => record ? evaluated.get(record.prediction_id) || record : res.evaluated_predictions[0]);
       } else {
         setStatusMessage('● No pending predictions reached their target time yet.');
       }
@@ -249,6 +290,50 @@ export const PredictionPage: React.FC = () => {
       setStatusMessage('● Evaluation check failed');
     } finally {
       setLoading(false);
+      setActiveAction(null);
+    }
+  };
+
+  const handleRunReplayRangeTest = async () => {
+    if (!rangeDateFrom || !rangeDateTo || !selectedLiveModels.length) {
+      setError('Choose a date range and at least one model before running the test.');
+      return;
+    }
+    if (rangeDateFrom > rangeDateTo) {
+      setError('Start date must be on or before end date.');
+      return;
+    }
+    setLoading(true);
+    setActiveAction('range-test');
+    setError(null);
+    setReplayRangeResult(null);
+    setReplayRangeResults([]);
+    const ids = [...selectedLiveModels];
+    const completed: HistoricalTestResult[] = [];
+    const failures: string[] = [];
+    try {
+      for (const [index, modelId] of ids.entries()) {
+        setRunProgress({ current: index + 1, total: ids.length });
+        setStatusMessage(`Testing ${modelName(modelId)} (${index + 1}/${ids.length}) across the selected dates...`);
+        try {
+          const result = await api.runReplayRangeTest({
+            symbol, interval, model_id: modelId,
+            date_from: rangeDateFrom, date_to: rangeDateTo,
+            input_window_minutes: inputWindow, horizon_minutes: horizon, period: replayPeriod,
+          });
+          completed.push(result);
+          setReplayRangeResults([...completed]);
+          if (completed.length === 1) setReplayRangeResult(result);
+        } catch (err: any) {
+          failures.push(`${modelName(modelId)}: ${err.message || 'Date-range test failed'}`);
+        }
+      }
+      setError(failures.length ? failures.join('; ') : null);
+      setStatusMessage(`Date-range test complete: ${completed.length} of ${ids.length} models evaluated${failures.length ? `; ${failures.length} failed` : ''}.`);
+    } finally {
+      setLoading(false);
+      setActiveAction(null);
+      setRunProgress(null);
     }
   };
 
@@ -259,6 +344,7 @@ export const PredictionPage: React.FC = () => {
       return;
     }
     setLoading(true);
+    setActiveAction('inspect');
     setError(null);
     setStatusMessage('● Inspecting CSV dataset…');
     try {
@@ -274,6 +360,7 @@ export const PredictionPage: React.FC = () => {
       setStatusMessage('● CSV inspection error');
     } finally {
       setLoading(false);
+      setActiveAction(null);
     }
   };
 
@@ -285,6 +372,7 @@ export const PredictionPage: React.FC = () => {
       return;
     }
     setLoading(true);
+    setActiveAction('historical-test');
     setError(null);
     setStatusMessage('● Running historical backtest evaluation…');
     try {
@@ -306,43 +394,17 @@ export const PredictionPage: React.FC = () => {
       setStatusMessage('● Historical test failed');
     } finally {
       setLoading(false);
+      setActiveAction(null);
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Mode Switcher Tabs */}
-      <div className="flex items-center justify-between p-2 rounded-xl glass-panel border border-slate-800">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setMode('live')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              mode === 'live'
-                ? 'bg-brand-600 text-white shadow-md glow-brand'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-            }`}
-          >
-            <TrendingUp className="w-4 h-4" />
-            <span>Live Prediction Mode</span>
-          </button>
-          <button
-            onClick={() => setMode('historical')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              mode === 'historical'
-                ? 'bg-brand-600 text-white shadow-md glow-brand'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-            }`}
-          >
-            <History className="w-4 h-4" />
-            <span>Historical / CSV Test Mode</span>
-          </button>
+      {statusMessage.replace(/^[^A-Za-z0-9]+/, '') !== 'Ready' && (
+        <div role="status" aria-live="polite" className="flex justify-end px-1 text-xs text-slate-500">
+          {statusMessage.replace(/^[^A-Za-z0-9]+/, '')}
         </div>
-
-        <div className="text-xs font-mono text-slate-400 px-3 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-          <span>{statusMessage}</span>
-        </div>
-      </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-xl bg-rose-950/50 border border-rose-800/60 text-rose-300 text-sm flex items-center gap-3">
@@ -363,21 +425,6 @@ export const PredictionPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setLiveStreamMode('replay')}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
-                    liveStreamMode === 'replay'
-                      ? 'bg-brand-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5 text-brand-500 dark:text-cyan-300" />
-                  <span>Historical Live Replay & Instant Verification (7 / 30 Days)</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/20 dark:bg-cyan-500/20 text-white dark:text-cyan-300 font-mono font-medium">
-                    Instant Check
-                  </span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setLiveStreamMode('realtime')}
                   className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
                     liveStreamMode === 'realtime'
@@ -386,7 +433,19 @@ export const PredictionPage: React.FC = () => {
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
-                  <span>Real-Time Market Stream</span>
+                  <span>Use latest market data</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveStreamMode('replay')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
+                    liveStreamMode === 'replay'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5 text-brand-500 dark:text-cyan-300" />
+                  <span>Choose a past time</span>
                 </button>
               </div>
 
@@ -407,11 +466,22 @@ export const PredictionPage: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                       <Clock className="w-4 h-4 text-brand-600 dark:text-cyan-400" />
-                      Point-in-Time Live Verification Settings
+                      {replayTestMode === 'point' ? 'Point-in-time prediction' : 'Date-range replay test'}
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Select a date and point-in-time from the live market window. Input start and target arrival are automatically computed to immediately verify forecast accuracy!
+                      {replayTestMode === 'point'
+                        ? 'Choose one available session and time to verify a single forecast.'
+                        : 'Evaluate the selected live model across available sessions and compare forecasts with realized prices.'}
                     </p>
+                  </div>
+
+                  <div className="flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-200/80 dark:bg-slate-950 p-1">
+                    {(['point', 'range'] as const).map((kind) => (
+                      <button key={kind} type="button" onClick={() => setReplayTestMode(kind)}
+                        className={`px-3 py-1.5 rounded text-[11px] font-medium ${replayTestMode === kind ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}>
+                        {kind === 'point' ? 'Single prediction' : 'Test date range'}
+                      </button>
+                    ))}
                   </div>
 
                   {/* 7d vs 30d Period Selector */}
@@ -442,6 +512,7 @@ export const PredictionPage: React.FC = () => {
                 </div>
 
                 {/* Date & Time Selectors */}
+                {replayTestMode === 'point' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1">
@@ -495,46 +566,39 @@ export const PredictionPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-
-                {/* Computed Dynamic Time Window Box */}
-                {replayTimes && (
-                  <div className="p-3.5 rounded-lg bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <div className="font-mono">
-                        <span className="text-slate-500 dark:text-slate-400 text-[11px]">Input Start: </span>
-                        <span className="text-slate-900 dark:text-slate-200 font-bold">{replayTimes.start} IST</span>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600 hidden sm:inline" />
-                      <div className="font-mono">
-                        <span className="text-slate-500 dark:text-slate-400 text-[11px]">Prediction Point: </span>
-                        <span className="text-brand-600 dark:text-cyan-300 font-bold">{replayTimes.prediction} IST</span>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600 hidden sm:inline" />
-                      <div className="font-mono">
-                        <span className="text-slate-500 dark:text-slate-400 text-[11px]">Target Arrival (+{horizon}m): </span>
-                        <span className="text-sky-600 dark:text-indigo-300 font-bold">{replayTimes.target} IST</span>
-                      </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+                    <div>
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1">Start date</label>
+                      <select value={rangeDateFrom} onChange={(e) => setRangeDateFrom(e.target.value)}
+                        className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono">
+                        {[...(dataAvailability?.trading_dates || [])].sort().map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 whitespace-nowrap flex items-center gap-1.5 font-semibold shadow-sm">
-                        <Sparkles className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        <span>Instant Verification Ready</span>
-                      </span>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1">End date</label>
+                      <select value={rangeDateTo} onChange={(e) => setRangeDateTo(e.target.value)}
+                        className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono">
+                        {[...(dataAvailability?.trading_dates || [])].sort().map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
                     </div>
+                    <p className="sm:col-span-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      Available {replayPeriod} market data · {interval} candles · up to 120 forecasts are sampled across the selected range.
+                    </p>
                   </div>
                 )}
+
               </div>
             )}
 
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-              Live Inference Parameters
+              Prediction settings
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Symbol</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Market</label>
                 <select
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value)}
@@ -545,7 +609,7 @@ export const PredictionPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Interval</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Candle size</label>
                 <select
                   value={interval}
                   onChange={(e) => setIntervalVal(e.target.value)}
@@ -560,7 +624,7 @@ export const PredictionPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Input Window</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Use past data</label>
                 <div className="flex items-center">
                   <input
                     type="number"
@@ -575,7 +639,7 @@ export const PredictionPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Prediction Horizon</label>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Predict after</label>
                 <div className="flex items-center">
                   <input
                     type="number"
@@ -589,19 +653,8 @@ export const PredictionPage: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">Active Live Model</label>
-                <select
-                  value={selectedLiveModel}
-                  onChange={(e) => setSelectedLiveModel(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-500 shadow-sm"
-                >
-                  {liveModels.map((m) => (
-                    <option key={m.model_id} value={m.model_id}>
-                      {m.model_name || m.name || m.model_id}
-                    </option>
-                  ))}
-                </select>
+              <div className="sm:col-span-2 md:col-span-3 xl:col-span-4">
+                <PredictionModelSelect models={liveModels} selected={selectedLiveModels} onChange={setSelectedLiveModels} disabled={loading} />
               </div>
             </div>
 
@@ -612,18 +665,24 @@ export const PredictionPage: React.FC = () => {
                 disabled={loading}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-300 dark:bg-slate-900 dark:hover:bg-slate-800 dark:text-slate-200 dark:border-slate-700/80 transition active:scale-[0.99] disabled:opacity-50 shadow-sm"
               >
-                <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Load Market Window</span>
+                {activeAction === 'preview'
+                  ? <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                  : <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
+                <span>{activeAction === 'preview' ? 'Loading prices…' : 'Preview recent prices'}</span>
               </button>
 
               <button
-                onClick={handleRunPrediction}
-                disabled={loading}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 active:scale-[0.99] text-obsidian-950 text-xs font-bold shadow-md shadow-brand-500/20 transition disabled:opacity-50"
+                onClick={liveStreamMode === 'replay' && replayTestMode === 'range' ? handleRunReplayRangeTest : handleRunPrediction}
+                disabled={loading || selectedLiveModels.length === 0}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 active:scale-[0.99] text-white text-xs font-bold shadow-md shadow-brand-500/20 transition disabled:opacity-50"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
+                {activeAction === 'prediction' || activeAction === 'range-test'
+                  ? <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                  : <Play className="w-3.5 h-3.5 fill-current" />}
                 <span>
-                  {liveStreamMode === 'replay' ? 'Run & Instantly Verify Prediction' : 'Run Live Prediction'}
+                  {activeAction === 'range-test' ? `Testing ${runProgress?.current ?? 1}/${runProgress?.total ?? selectedLiveModels.length} models…` : activeAction === 'prediction' ? `Running ${runProgress?.current ?? 1}/${runProgress?.total ?? selectedLiveModels.length} models…` : liveStreamMode === 'replay' && replayTestMode === 'range'
+                    ? 'Run date-range test'
+                    : liveStreamMode === 'replay' ? 'Create and check prediction' : 'Create prediction'}
                 </span>
               </button>
 
@@ -632,334 +691,143 @@ export const PredictionPage: React.FC = () => {
                 disabled={loading}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold transition active:scale-[0.99] disabled:opacity-50"
               >
-                <RotateCw className="w-3.5 h-3.5 text-amber-400" />
-                <span>Evaluate Pending</span>
+                <RotateCw className={`w-3.5 h-3.5 text-amber-400 ${activeAction === 'evaluate' ? 'animate-spin' : ''}`} />
+                <span>{activeAction === 'evaluate' ? 'Checking results…' : 'Check results'}</span>
               </button>
             </div>
           </div>
 
-          {/* Market Status Notification / Instant Verification Banner */}
-          {latestLiveRecord && (
-            <div
-              className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                  ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200'
-                  : latestLiveRecord.is_market_open === false ||
-                    (latestLiveRecord.display_status && latestLiveRecord.display_status.includes('CLOSED'))
-                  ? 'bg-amber-950/30 border-amber-500/40 text-amber-200'
-                  : 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-              }`}
-            >
-              <div className="flex items-start sm:items-center gap-3">
-                <div
-                  className={`p-2.5 rounded-lg flex-shrink-0 ${
-                    latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : latestLiveRecord.is_market_open === false ||
-                        (latestLiveRecord.display_status && latestLiveRecord.display_status.includes('CLOSED'))
-                      ? 'bg-amber-500/20 text-amber-400'
-                      : 'bg-emerald-500/20 text-emerald-400'
-                  }`}
-                >
-                  {latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                  ) : (
-                    <Clock className="w-5 h-5" />
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-sm text-white">
-                      {latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                        ? 'Instant Target & Direction Verification Complete!'
-                        : latestLiveRecord.is_market_open === false ||
-                          (latestLiveRecord.display_status && latestLiveRecord.display_status.includes('CLOSED'))
-                        ? 'Market Closed (NSE Trading Session Halted)'
-                        : 'NSE Market Session Active'}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${
-                        latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                          ? 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-300'
-                          : latestLiveRecord.is_market_open === false ||
-                            (latestLiveRecord.display_status && latestLiveRecord.display_status.includes('CLOSED'))
-                          ? 'bg-amber-500/20 border border-amber-500/50 text-amber-300'
-                          : 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-300'
-                      }`}
-                    >
-                      {latestLiveRecord.display_status || latestLiveRecord.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    {latestLiveRecord.schedule_note ||
-                      (latestLiveRecord.is_market_open === false
-                        ? `Market is currently closed. Target arrival scheduled for ${latestLiveRecord.target_time.replace('T', ' ')} IST.`
-                        : `Target window will arrive at ${latestLiveRecord.target_time.replace('T', ' ')} IST.`)}
-                  </p>
-                </div>
+          {livePredictionResults.length > 1 && (
+            <section className="glass-panel space-y-4 rounded-xl p-5">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Selected model predictions</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800"><tr><th className="px-3 py-2 font-medium">Model</th><th className="px-3 py-2 text-right font-medium">Predicted price</th><th className="px-3 py-2 font-medium">Direction</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2"><span className="sr-only">Details</span></th></tr></thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {livePredictionResults.map((record) => (
+                      <tr key={record.prediction_id} className={latestLiveRecord?.prediction_id === record.prediction_id ? 'bg-slate-50 dark:bg-slate-800/40' : ''}>
+                        <td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">{modelName(record.model_id)}</td>
+                        <td className="px-3 py-3 text-right tabular-nums">₹{record.predicted_price.toFixed(2)}</td>
+                        <td className="px-3 py-3">{record.predicted_direction === 1 ? 'Up' : record.predicted_direction === 0 ? 'Down' : '—'}</td>
+                        <td className="px-3 py-3"><StatusBadge status={record.status} /></td>
+                        <td className="px-3 py-3 text-right"><button type="button" aria-pressed={latestLiveRecord?.prediction_id === record.prediction_id} onClick={() => setLatestLiveRecord(record)} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">View details</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-
-              <div className="text-left sm:text-right font-mono flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800">
-                <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                  {latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                    ? 'Direction Result'
-                    : 'Scheduled Target Arrival'}
-                </div>
-                <div
-                  className={`text-sm font-bold ${
-                    latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                      ? latestLiveRecord.direction_correct
-                        ? 'text-emerald-400'
-                        : 'text-rose-400'
-                      : 'text-white'
-                  }`}
-                >
-                  {latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                    ? latestLiveRecord.direction_correct
-                      ? 'Direction Correct ✓'
-                      : 'Direction Incorrect ✗'
-                    : `${latestLiveRecord.target_time.replace('T', ' ').substring(11, 19)} IST`}
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  {latestLiveRecord.status === 'EVALUATED' && latestLiveRecord.actual_price != null
-                    ? `Realized: ₹${latestLiveRecord.actual_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                    : latestLiveRecord.target_time.replace('T', ' ').substring(0, 10)}
-                </div>
-              </div>
-            </div>
+            </section>
           )}
+          {latestLiveRecord && (() => {
+            const record = latestLiveRecord;
+            const evaluated = record.status === 'EVALUATED' && record.actual_price != null;
+            const marketClosed = !evaluated && (record.is_market_open === false || Boolean(record.display_status?.toUpperCase().includes('CLOSED')));
+            const direction = record.predicted_direction === 1 ? 'Up' : record.predicted_direction === 0 ? 'Down' : 'Not available';
+            const breakdown = record.ensemble_breakdown || [];
+            const isEnsemble = record.model_id === 'all_models_ensemble' || breakdown.length > 1;
+            const targetTime = record.target_time.replace('T', ' ').substring(0, 19);
 
-          {/* Live Result Cards */}
-          {latestLiveRecord && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <MetricCard
-                title="Predicted Price"
-                value={`₹${latestLiveRecord.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
-                subtitle={
-                  latestLiveRecord.majority_anchor
-                    ? `Majority Target: ${latestLiveRecord.majority_anchor}`
-                    : `Target horizon: ${latestLiveRecord.prediction_horizon_minutes} min`
-                }
-                icon={<TrendingUp className="w-4 h-4 text-brand-400" />}
-                accentColor="brand"
-              />
-              <MetricCard
-                title="Prediction Status"
-                value={
-                  latestLiveRecord.is_market_open === false
-                    ? 'CLOSED'
-                    : latestLiveRecord.status
-                }
-                badge={
-                  latestLiveRecord.is_market_open === false
-                    ? 'MARKET CLOSED'
-                    : latestLiveRecord.status
-                }
-                badgePositive={latestLiveRecord.status === 'EVALUATED'}
-                subtitle={
-                  latestLiveRecord.schedule_note
-                    ? latestLiveRecord.schedule_note
-                    : latestLiveRecord.prediction_id
-                    ? `ID: ${latestLiveRecord.prediction_id.substring(0, 18)}…`
-                    : undefined
-                }
-                icon={<Clock className="w-4 h-4 text-amber-400" />}
-                accentColor={latestLiveRecord.is_market_open === false ? 'amber' : 'brand'}
-              />
-              <MetricCard
-                title="Target Time"
-                value={latestLiveRecord.target_time.replace('T', ' ').substring(11, 19)}
-                subtitle={`${latestLiveRecord.target_time.replace('T', ' ').substring(0, 10)} IST`}
-                icon={<Timer className="w-4 h-4 text-amber-400" />}
-                accentColor="amber"
-              />
-              <MetricCard
-                title="Actual Realized / Error"
-                value={
-                  latestLiveRecord.actual_price != null
-                    ? `₹${latestLiveRecord.actual_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                    : latestLiveRecord.is_market_open === false
-                    ? 'Market Closed'
-                    : 'Pending'
-                }
-                badge={
-                  latestLiveRecord.price_error_pct != null
-                    ? `${latestLiveRecord.price_error_pct.toFixed(2)}% err`
-                    : undefined
-                }
-                badgePositive={latestLiveRecord.direction_correct === true}
-                subtitle={
-                  latestLiveRecord.direction_correct != null
-                    ? `Direction: ${latestLiveRecord.direction_correct ? 'Correct ✓' : 'Wrong ✗'}`
-                    : latestLiveRecord.is_market_open === false
-                    ? 'Awaiting next session'
-                    : 'Awaiting market arrival'
-                }
-                icon={<ShieldCheck className="w-4 h-4 text-emerald-400" />}
-                accentColor={latestLiveRecord.direction_correct === true ? 'emerald' : latestLiveRecord.direction_correct === false ? 'rose' : 'slate'}
-              />
-            </div>
-          )}
-
-          {/* Ensemble Consensus Card (when selected or present in breakdown) */}
-          {latestLiveRecord && latestLiveRecord.ensemble_breakdown && latestLiveRecord.ensemble_breakdown.length > 0 && (
-            <div className="glass-panel rounded-xl p-5 border border-slate-800 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                <div className="flex items-center gap-2">
-                  <Activity className="w-5 h-5 text-brand-400" />
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">
-                      All Models Ensemble — Consensus & Multi-Model Breakdown
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Simultaneous inference across all 6 regression and classification models
-                    </p>
+            return (
+              <div className="space-y-4">
+                <section className="glass-panel rounded-xl p-5">
+                  <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
+                    <div>
+                      <div className="mb-2 text-xs font-medium text-slate-500">Prediction result · {modelName(record.model_id)}</div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-mono text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                          ₹{record.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                        <StatusBadge status={marketClosed ? 'Market closed' : evaluated ? 'Evaluated' : 'Pending'} />
+                      </div>
+                      <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
+                        {marketClosed && record.schedule_note
+                          ? record.schedule_note
+                          : evaluated
+                          ? 'The target price has arrived and this prediction has been evaluated.'
+                          : `The target price is expected at ${targetTime} IST.`}
+                      </p>
+                    </div>
+                    <div className="min-w-[150px] border-l border-slate-200 pl-4 dark:border-slate-700">
+                      <div className="text-xs text-slate-500">Expected direction</div>
+                      <div className={`mt-1 text-lg font-semibold ${record.predicted_direction === 1 ? 'text-emerald-600 dark:text-emerald-400' : record.predicted_direction === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                        {direction}
+                      </div>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
-                      latestLiveRecord.predicted_direction === 1
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                        : latestLiveRecord.predicted_direction === 0
-                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                        : 'bg-slate-800 text-slate-300 border border-slate-700'
-                    }`}
-                  >
-                    <span>
-                      {latestLiveRecord.predicted_direction === 1
-                        ? '▲ Consensus: UP'
-                        : latestLiveRecord.predicted_direction === 0
-                        ? '▼ Consensus: DOWN'
-                        : 'Neutral'}
-                    </span>
-                    {latestLiveRecord.confidence != null && (
-                      <span className="font-mono text-[11px] opacity-80">
-                        ({latestLiveRecord.confidence.toFixed(1)}% Agreement)
-                      </span>
-                    )}
-                    {latestLiveRecord.ensemble_breakdown.some((x) => x.direction_correct !== undefined && x.direction_correct !== null) && (
-                      <span className="font-mono text-[11px] ml-1.5 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                        {latestLiveRecord.ensemble_breakdown.filter((x) => x.direction_correct === true).length}/
-                        {latestLiveRecord.ensemble_breakdown.length} Models Correct ✓
-                      </span>
-                    )}
-                  </span>
-                </div>
+                  <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-4 dark:border-slate-800">
+                    <div>
+                      <dt className="text-xs text-slate-500">Actual price</dt>
+                      <dd className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+                        {record.actual_price != null ? `₹${record.actual_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : 'Pending'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Target time</dt>
+                      <dd className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">{targetTime} IST</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">{isEnsemble ? 'Model agreement' : 'Confidence'}</dt>
+                      <dd className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">{record.confidence != null ? `${record.confidence.toFixed(1)}%` : '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Price error</dt>
+                      <dd className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">{record.price_error_pct != null ? `${record.price_error_pct.toFixed(2)}%` : '—'}</dd>
+                    </div>
+                  </dl>
+                </section>
+
+                {breakdown.length > 0 && (
+                  <section className="glass-panel rounded-xl p-5">
+                    <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Model comparison</h3>
+                        <p className="mt-1 text-xs text-slate-500">Individual estimates used to calculate the overall direction.</p>
+                      </div>
+                      <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Overall direction: <span className="font-semibold">{direction}</span>
+                        {record.confidence != null && <span className="ml-1 text-xs text-slate-500">({record.confidence.toFixed(1)}% agreement)</span>}
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[620px] text-left text-sm">
+                        <thead>
+                          <tr className="text-xs text-slate-500">
+                            <th className="px-3 py-2 font-medium">Model</th>
+                            <th className="px-3 py-2 font-medium">Type</th>
+                            <th className="px-3 py-2 text-right font-medium">Estimated price</th>
+                            <th className="px-3 py-2 text-right font-medium">Direction</th>
+                            <th className="px-3 py-2 text-right font-medium">Outcome</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {breakdown.map((model) => (
+                            <tr key={model.model_id}>
+                              <td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">
+                                {model.model_name}
+                                {model.is_majority_anchor && <span className="ml-2 text-xs font-normal text-slate-500">Consensus model</span>}
+                              </td>
+                              <td className="px-3 py-3 text-slate-500">{model.task_type === 'regression' ? 'Price estimate' : 'Direction'}</td>
+                              <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-100">₹{model.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                              <td className="px-3 py-3 text-right text-slate-700 dark:text-slate-200">{model.predicted_direction === 1 ? 'Up' : model.predicted_direction === 0 ? 'Down' : '—'}</td>
+                              <td className="px-3 py-3 text-right text-slate-500">{model.direction_correct == null ? 'Pending' : model.direction_correct ? 'Correct' : 'Incorrect'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
               </div>
+            );
+          })()}
+          <details className="glass-panel rounded-xl p-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              <span>Input data</span>
+              <span className="text-xs font-normal text-slate-500">{marketWindowCandles.length} candles · {interval}</span>
+            </summary>
 
-              {/* Grid of All 6 Models */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {latestLiveRecord.ensemble_breakdown.map((m) => (
-                  <div
-                    key={m.model_id}
-                    className={`p-4 rounded-xl transition ${
-                      m.is_majority_anchor
-                        ? 'bg-[#0b1420] border-2 border-brand-500/80 shadow-lg shadow-brand-500/10 ring-1 ring-brand-500/30'
-                        : 'bg-[#090e18] border border-slate-800/90 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-2.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-white leading-tight break-words">
-                          {m.model_name}
-                        </span>
-                        {m.is_majority_anchor && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-brand-500/25 text-brand-300 border border-brand-400/50 flex-shrink-0">
-                            ★ ANCHOR
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium flex-shrink-0 ${
-                          m.task_type === 'regression'
-                            ? 'bg-terminal-500/10 text-terminal-400 border border-terminal-500/25'
-                            : 'bg-brand-500/10 text-brand-400 border border-brand-500/25'
-                        }`}
-                      >
-                        {m.task_type.toUpperCase()}
-                      </span>
-                    </div>
-
-                    <div className="flex items-baseline justify-between mt-2 font-mono">
-                      <span className="text-xs text-slate-400">Predicted Price:</span>
-                      <span className="text-sm font-bold text-terminal-300 tabular-nums">
-                        ₹{m.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-800/80">
-                      <span className="text-xs text-slate-400">Direction:</span>
-                      <span
-                        className={`text-xs font-bold font-mono flex items-center gap-1 ${
-                          m.predicted_direction === 1
-                            ? 'text-emerald-400'
-                            : m.predicted_direction === 0
-                            ? 'text-rose-400'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {m.predicted_direction === 1
-                          ? '▲ UP'
-                          : m.predicted_direction === 0
-                          ? '▼ DOWN'
-                          : '—'}
-                        {m.confidence != null && (
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            ({m.confidence.toFixed(0)}%)
-                          </span>
-                        )}
-                      </span>
-                    </div>
-
-                    {/* Evaluated Accuracy Badge */}
-                    {m.direction_correct !== undefined && m.direction_correct !== null && (
-                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-800/80">
-                        <span className="text-xs text-slate-400">Outcome:</span>
-                        <span
-                          className={`text-xs font-bold font-mono px-2 py-0.5 rounded flex items-center gap-1 ${
-                            m.direction_correct
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                              : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                          }`}
-                        >
-                          {m.direction_correct ? 'Correct ✓' : 'Wrong ✗'}
-                          {m.price_error_pct != null && (
-                            <span className="text-[10px] font-normal opacity-80">
-                              ({m.price_error_pct.toFixed(1)}% err)
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Majority Target Anchor Tag */}
-                    {m.is_majority_anchor && (
-                      <div className="mt-2.5 pt-2 border-t border-brand-500/20 flex items-center justify-between">
-                        <span className="text-[10px] text-brand-300/80 font-mono">Consensus Target:</span>
-                        <span className="text-[10px] font-mono font-bold text-brand-300">
-                          Selected Majority Price ✓
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Market Window Table */}
-          <div className="glass-panel rounded-xl p-5 border border-slate-800">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Layers className="w-4 h-4 text-cyan-400" />
-                Real Live Input Window ({marketWindowCandles.length} candles)
-              </h3>
-              <span className="text-xs font-mono text-slate-400">1-minute interval</span>
-            </div>
-
-            <div className="overflow-x-auto max-h-72 overflow-y-auto">
+            <div className="mt-4 max-h-72 overflow-x-auto overflow-y-auto border-t border-slate-200 pt-3 dark:border-slate-800">
               <table className="w-full text-left text-xs font-mono">
                 <thead className="bg-slate-900/90 text-slate-400 uppercase tracking-wider text-[11px] sticky top-0 border-b border-slate-800">
                   <tr>
@@ -986,14 +854,57 @@ export const PredictionPage: React.FC = () => {
                   ) : (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-400 font-sans">
-                        Click "Load Market Window" to fetch real 1-minute market candles.
+                        Choose “Preview recent prices” to review the latest market data.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-          </div>
+          </details>
+          {replayRangeResult && (
+            <section className="glass-panel rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Date-range test results</h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {replayRangeResult.date_from} to {replayRangeResult.date_to} · {replayRangeResult.samples.toLocaleString()} forecasts · {modelName(replayRangeResult.model_id)}
+                  </p>
+                </div>
+                <button type="button" disabled={loading} onClick={() => { setReplayRangeResult(null); setReplayRangeResults([]); }} className="text-xs text-slate-500 hover:text-slate-800 disabled:opacity-50 dark:hover:text-white">Clear results</button>
+              </div>
+              {replayRangeResults.length > 1 && (
+                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/60"><tr><th className="px-3 py-3 font-medium">Model</th><th className="px-3 py-3 text-right font-medium">Price accuracy</th><th className="px-3 py-3 text-right font-medium">Direction accuracy</th><th className="px-3 py-3 text-right font-medium">Correct / evaluated</th><th className="px-3 py-3"><span className="sr-only">Details</span></th></tr></thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {replayRangeResults.map((result) => (
+                        <tr key={result.model_id} className={replayRangeResult.model_id === result.model_id ? 'bg-slate-50 dark:bg-slate-800/40' : ''}>
+                          <td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">{modelName(result.model_id)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{priceAccuracy(result) != null ? `${priceAccuracy(result)!.toFixed(2)}%` : '—'}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{result.direction_accuracy != null ? `${result.direction_accuracy.toFixed(2)}%` : '—'}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{result.correct_direction ?? 0} / {result.evaluated_direction_samples ?? 0}</td>
+                          <td className="px-3 py-3 text-right"><button type="button" aria-pressed={replayRangeResult.model_id === result.model_id} onClick={() => setReplayRangeResult(result)} className="whitespace-nowrap text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">View chart</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="text-xs text-slate-500 dark:text-slate-400">Price accuracy is 100 minus the average percentage price error. For classifiers, it measures the direction-based projected price.</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <MetricCard
+                  title={isClassificationModel(replayRangeResult.model_id) ? 'Projected price accuracy' : 'Regression accuracy'}
+                  value={priceAccuracy(replayRangeResult) != null ? `${priceAccuracy(replayRangeResult)!.toFixed(2)}%` : '—'}
+                  subtitle={isClassificationModel(replayRangeResult.model_id) ? 'Accuracy of the direction-based price projection' : '100 minus average percentage price error'}
+                />
+                <MetricCard title="Direction accuracy" value={replayRangeResult.direction_accuracy != null ? `${replayRangeResult.direction_accuracy.toFixed(2)}%` : '—'} subtitle={`${replayRangeResult.correct_direction ?? 0} / ${replayRangeResult.evaluated_direction_samples ?? 0} correct calls`} />
+                <MetricCard title="Mean absolute error" value={replayRangeResult.mae != null ? `₹${replayRangeResult.mae.toFixed(2)}` : '—'} subtitle="Average price difference" />
+                <MetricCard title="RMSE" value={replayRangeResult.rmse != null ? `₹${replayRangeResult.rmse.toFixed(2)}` : '—'} subtitle="Penalizes larger errors" />
+              </div>
+              <ActualVsPredictedChart rows={replayRangeResult.rows} height={320} />
+            </section>
+          )}
         </div>
       )}
 
@@ -1027,9 +938,10 @@ export const PredictionPage: React.FC = () => {
                   </select>
                   <button
                     onClick={handleInspectCsv}
+                    disabled={loading}
                     className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 whitespace-nowrap"
                   >
-                    Inspect
+                    {activeAction === 'inspect' ? <span className="inline-flex items-center gap-2"><RotateCw className="w-3 h-3 animate-spin" />Inspecting…</span> : 'Inspect'}
                   </button>
                 </div>
               </div>
@@ -1120,8 +1032,8 @@ export const PredictionPage: React.FC = () => {
                   disabled={loading}
                   className="w-full py-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold shadow-md glow-brand transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  <Play className="w-4 h-4" />
-                  <span>Run Historical Test</span>
+                  {activeAction === 'historical-test' ? <RotateCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                  <span>{activeAction === 'historical-test' ? 'Running historical test…' : 'Run Historical Test'}</span>
                 </button>
               </div>
             </div>
@@ -1149,10 +1061,196 @@ export const PredictionPage: React.FC = () => {
           {/* Test Metrics Output */}
           {historicalResult && (
             <div className="space-y-6">
+              {/* Historical evaluation summary; metric visibility is controlled in Settings. */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl glass-panel border border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-400">
+                    <Target className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      Historical Evaluation Metrics
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
+                        {historicalResult.model_id}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Backtested range: <span className="text-slate-300 font-mono">{historicalResult.date_from} → {historicalResult.date_to}</span> ({historicalResult.samples.toLocaleString()} candles evaluated)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {historicalResult.task_type === 'ensemble' ? (
-                <div className="space-y-4">
+                advancedMode ? (
+                  /* ADVANCE MODE: All Metrics for Ensemble */
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                      <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
+                      <MetricCard
+                        title="Regression Accuracy"
+                        value={
+                          computedRegressionAccuracy != null
+                            ? `${computedRegressionAccuracy.toFixed(2)}%`
+                            : '—'
+                        }
+                        subtitle={
+                          historicalResult.mae != null
+                            ? `Avg Price Err: ±₹${historicalResult.mae.toFixed(2)}`
+                            : undefined
+                        }
+                        badgePositive={
+                          computedRegressionAccuracy != null && computedRegressionAccuracy >= 95
+                        }
+                        accentColor="emerald"
+                      />
+                      <MetricCard
+                        title="Classification Accuracy"
+                        value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
+                        subtitle={`Majority: ${historicalResult.majority_accuracy?.toFixed(1) || '—'}%`}
+                        accentColor="emerald"
+                      />
+                      <MetricCard
+                        title="Avg Error Rate"
+                        value={
+                          computedAvgErrorRate != null
+                            ? `${computedAvgErrorRate.toFixed(2)}%`
+                            : '—'
+                        }
+                        subtitle="Mean Abs % Error (MAPE)"
+                        accentColor="amber"
+                      />
+                      <MetricCard
+                        title="R² Score"
+                        value={historicalResult.r2 != null ? historicalResult.r2.toFixed(5) : '—'}
+                      />
+                      <MetricCard
+                        title="Model Strategy"
+                        value="All Ensemble"
+                        subtitle="6 Models (Reg + Clf)"
+                        accentColor="cyan"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                      <MetricCard
+                        title="MAE"
+                        value={historicalResult.mae != null ? historicalResult.mae.toFixed(4) : '—'}
+                        subtitle={
+                          historicalResult.baseline_mae != null
+                            ? `Baseline: ${historicalResult.baseline_mae.toFixed(4)}`
+                            : undefined
+                        }
+                        accentColor="brand"
+                      />
+                      <MetricCard
+                        title="RMSE"
+                        value={historicalResult.rmse != null ? historicalResult.rmse.toFixed(4) : '—'}
+                        subtitle={
+                          historicalResult.baseline_rmse != null
+                            ? `Baseline: ${historicalResult.baseline_rmse.toFixed(4)}`
+                            : undefined
+                        }
+                      />
+                      <MetricCard
+                        title="Precision (UP)"
+                        value={historicalResult.precision != null ? `${historicalResult.precision.toFixed(1)}%` : '—'}
+                      />
+                      <MetricCard
+                        title="Recall (UP)"
+                        value={historicalResult.recall != null ? `${historicalResult.recall.toFixed(1)}%` : '—'}
+                      />
+                      <MetricCard
+                        title="F1 Consensus Score"
+                        value={historicalResult.f1 != null ? `${historicalResult.f1.toFixed(1)}%` : '—'}
+                        accentColor="brand"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  /* NORMAL MODE: Only Essential Accuracies & Error Rate for Normal Users */
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
+                    <MetricCard
+                      title="Regression Accuracy"
+                      value={
+                        computedRegressionAccuracy != null
+                          ? `${computedRegressionAccuracy.toFixed(2)}%`
+                          : '—'
+                      }
+                      subtitle={
+                        historicalResult.mae != null
+                          ? `Avg Price Err: ±₹${historicalResult.mae.toFixed(2)}`
+                          : 'Target Price Fit (100 - Error)'
+                      }
+                      badgePositive={
+                        computedRegressionAccuracy != null && computedRegressionAccuracy >= 95
+                      }
+                      accentColor="emerald"
+                    />
+                    <MetricCard
+                      title="Classification Accuracy"
+                      value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
+                      subtitle="Direction Consensus Score"
+                      badgePositive={
+                        historicalResult.accuracy != null && historicalResult.accuracy >= 50
+                      }
+                      accentColor="emerald"
+                    />
+                    <MetricCard
+                      title="Avg Error Rate"
+                      value={
+                        computedAvgErrorRate != null
+                          ? `${computedAvgErrorRate.toFixed(2)}%`
+                          : '—'
+                      }
+                      subtitle={
+                        historicalResult.mae != null
+                          ? `Target vs Pred Diff: ±₹${historicalResult.mae.toFixed(2)}`
+                          : 'Mean Absolute % Error'
+                      }
+                      accentColor="amber"
+                    />
+                    <MetricCard
+                      title="Model Strategy"
+                      value="All Ensemble"
+                      subtitle="6 Models (Reg + Clf)"
+                      accentColor="cyan"
+                    />
+                  </div>
+                )
+              ) : historicalResult.task_type === 'regression' ? (
+                advancedMode ? (
+                  /* ADVANCE MODE: All Regression Metrics */
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                     <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
+                    <MetricCard
+                      title="Regression Accuracy"
+                      value={
+                        computedRegressionAccuracy != null
+                          ? `${computedRegressionAccuracy.toFixed(2)}%`
+                          : '—'
+                      }
+                      subtitle={
+                        historicalResult.mae != null
+                          ? `Avg Price Err: ±₹${historicalResult.mae.toFixed(2)}`
+                          : undefined
+                      }
+                      badgePositive={
+                        computedRegressionAccuracy != null && computedRegressionAccuracy >= 95
+                      }
+                      accentColor="emerald"
+                    />
+                    <MetricCard
+                      title="Avg Error Rate"
+                      value={
+                        computedAvgErrorRate != null
+                          ? `${computedAvgErrorRate.toFixed(2)}%`
+                          : '—'
+                      }
+                      subtitle="Mean Abs % Error (MAPE)"
+                      accentColor="amber"
+                    />
                     <MetricCard
                       title="MAE"
                       value={historicalResult.mae != null ? historicalResult.mae.toFixed(4) : '—'}
@@ -1161,7 +1259,6 @@ export const PredictionPage: React.FC = () => {
                           ? `Baseline: ${historicalResult.baseline_mae.toFixed(4)}`
                           : undefined
                       }
-                      accentColor="brand"
                     />
                     <MetricCard
                       title="RMSE"
@@ -1176,27 +1273,55 @@ export const PredictionPage: React.FC = () => {
                       title="R² Score"
                       value={historicalResult.r2 != null ? historicalResult.r2.toFixed(5) : '—'}
                     />
+                  </div>
+                ) : (
+                  /* NORMAL MODE: Simplified Regression Metrics */
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
                     <MetricCard
-                      title="Direction Accuracy"
+                      title="Regression Accuracy"
                       value={
-                        historicalResult.direction_accuracy != null
-                          ? `${historicalResult.direction_accuracy.toFixed(1)}%`
+                        computedRegressionAccuracy != null
+                          ? `${computedRegressionAccuracy.toFixed(2)}%`
                           : '—'
                       }
+                      subtitle={
+                        historicalResult.mae != null
+                          ? `Avg Price Err: ±₹${historicalResult.mae.toFixed(2)}`
+                          : 'Target Price Fit'
+                      }
                       badgePositive={
-                        historicalResult.direction_accuracy != null && historicalResult.direction_accuracy >= 50
+                        computedRegressionAccuracy != null && computedRegressionAccuracy >= 95
                       }
                       accentColor="emerald"
                     />
                     <MetricCard
-                      title="Model Strategy"
-                      value="All Ensemble"
-                      subtitle="6 Models (Reg + Clf)"
+                      title="Avg Error Rate"
+                      value={
+                        computedAvgErrorRate != null
+                          ? `${computedAvgErrorRate.toFixed(2)}%`
+                          : '—'
+                      }
+                      subtitle={
+                        historicalResult.mae != null
+                          ? `Target vs Pred Diff: ±₹${historicalResult.mae.toFixed(2)}`
+                          : 'Mean Absolute % Error'
+                      }
+                      accentColor="amber"
+                    />
+                    <MetricCard
+                      title="Task Type"
+                      value="Regression"
+                      subtitle="target_future_close"
                       accentColor="cyan"
                     />
                   </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                )
+              ) : (
+                advancedMode ? (
+                  /* ADVANCE MODE: All Classification Metrics */
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
                     <MetricCard
                       title="Classification Accuracy"
                       value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
@@ -1204,93 +1329,43 @@ export const PredictionPage: React.FC = () => {
                       accentColor="emerald"
                     />
                     <MetricCard
-                      title="Precision (UP)"
+                      title="Precision"
                       value={historicalResult.precision != null ? `${historicalResult.precision.toFixed(1)}%` : '—'}
                     />
                     <MetricCard
-                      title="Recall (UP)"
+                      title="Recall"
                       value={historicalResult.recall != null ? `${historicalResult.recall.toFixed(1)}%` : '—'}
                     />
                     <MetricCard
-                      title="F1 Consensus Score"
+                      title="F1 Score"
                       value={historicalResult.f1 != null ? `${historicalResult.f1.toFixed(1)}%` : '—'}
                       accentColor="brand"
                     />
+                    <MetricCard
+                      title="Task Type"
+                      value="Classification"
+                      subtitle="target_direction"
+                      accentColor="cyan"
+                    />
                   </div>
-                </div>
-              ) : historicalResult.task_type === 'regression' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
-                  <MetricCard
-                    title="MAE"
-                    value={historicalResult.mae != null ? historicalResult.mae.toFixed(4) : '—'}
-                    subtitle={
-                      historicalResult.baseline_mae != null
-                        ? `Baseline: ${historicalResult.baseline_mae.toFixed(4)}`
-                        : undefined
-                    }
-                  />
-                  <MetricCard
-                    title="RMSE"
-                    value={historicalResult.rmse != null ? historicalResult.rmse.toFixed(4) : '—'}
-                    subtitle={
-                      historicalResult.baseline_rmse != null
-                        ? `Baseline: ${historicalResult.baseline_rmse.toFixed(4)}`
-                        : undefined
-                    }
-                  />
-                  <MetricCard
-                    title="R² Score"
-                    value={historicalResult.r2 != null ? historicalResult.r2.toFixed(5) : '—'}
-                  />
-                  <MetricCard
-                    title="Direction Accuracy"
-                    value={
-                      historicalResult.direction_accuracy != null
-                        ? `${historicalResult.direction_accuracy.toFixed(1)}%`
-                        : '—'
-                    }
-                    badgePositive={
-                      historicalResult.direction_accuracy != null && historicalResult.direction_accuracy >= 50
-                    }
-                    accentColor="emerald"
-                  />
-                  <MetricCard
-                    title="Task Type"
-                    value="Regression"
-                    subtitle="target_future_close"
-                    accentColor="cyan"
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
-                  <MetricCard
-                    title="Accuracy"
-                    value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
-                    subtitle={`Majority: ${historicalResult.majority_accuracy?.toFixed(1) || '—'}%`}
-                    accentColor="emerald"
-                  />
-                  <MetricCard
-                    title="Precision"
-                    value={historicalResult.precision != null ? `${historicalResult.precision.toFixed(1)}%` : '—'}
-                  />
-                  <MetricCard
-                    title="Recall"
-                    value={historicalResult.recall != null ? `${historicalResult.recall.toFixed(1)}%` : '—'}
-                  />
-                  <MetricCard
-                    title="F1 Score"
-                    value={historicalResult.f1 != null ? `${historicalResult.f1.toFixed(1)}%` : '—'}
-                    accentColor="brand"
-                  />
-                  <MetricCard
-                    title="Task Type"
-                    value="Classification"
-                    subtitle="target_direction"
-                    accentColor="cyan"
-                  />
-                </div>
+                ) : (
+                  /* NORMAL MODE: Simplified Classification Metrics */
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <MetricCard title="Evaluated Samples" value={historicalResult.samples.toLocaleString()} />
+                    <MetricCard
+                      title="Classification Accuracy"
+                      value={historicalResult.accuracy != null ? `${historicalResult.accuracy.toFixed(1)}%` : '—'}
+                      subtitle="Direction Accuracy"
+                      accentColor="emerald"
+                    />
+                    <MetricCard
+                      title="Task Type"
+                      value="Classification"
+                      subtitle="target_direction"
+                      accentColor="cyan"
+                    />
+                  </div>
+                )
               )}
 
               {/* Chart */}

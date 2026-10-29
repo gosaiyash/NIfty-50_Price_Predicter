@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Cpu,
   Play,
@@ -8,16 +9,11 @@ import {
   CheckSquare,
   Square,
   RefreshCw,
-  Layers,
   Database,
-  ArrowRight,
   Calendar,
   Sliders,
-  ShieldCheck,
   History,
-  Sparkles,
   RotateCcw,
-  Info,
   Check,
   Save,
 } from 'lucide-react';
@@ -34,8 +30,8 @@ import {
 import { StatusBadge } from '../components/StatusBadge';
 
 export const ModelLabPage: React.FC = () => {
-  // Navigation View Tab: 'advance' or 'standard'
-  const [activeTab, setActiveTab] = useState<'advance' | 'standard'>('advance');
+  const [searchParams] = useSearchParams();
+  const activeTab = searchParams.get('mode') === 'advanced' ? 'advance' : 'standard';
 
   const [availableModels, setAvailableModels] = useState<ModelItem[]>([]);
   const [trainedModels, setTrainedModels] = useState<TrainedModelRow[]>([]);
@@ -120,7 +116,7 @@ export const ModelLabPage: React.FC = () => {
     try {
       const res = await api.getDatasetYears(path);
       setDatasetYears(res);
-      setStatusMessage(`● Found ${res.years?.length || 0} years • ${res.total_rows.toLocaleString()} total rows`);
+      setStatusMessage('Dataset years loaded');
       if (res.years && res.years.length > 0) {
         // Default to the most recent 2 years for fast initial selection
         const yearsList = res.years.map((y) => y.year);
@@ -325,12 +321,12 @@ export const ModelLabPage: React.FC = () => {
   const hasCls = selectedItems.some((m) => m.task_type === 'classification');
   const targetLabel =
     hasReg && hasCls
-      ? 'Dual Mode → target_future_close (Regression) + target_direction (Classification)'
+      ? 'Price estimate and direction'
       : hasCls
-      ? 'Classification Target → target_direction (Binary 0/1)'
+      ? 'Direction only'
       : hasReg
-      ? 'Regression Target → target_future_close (Continuous Price)'
-      : 'No models selected';
+      ? 'Price estimate only'
+      : 'Choose at least one model';
 
   // Calculate selected total rows in advance mode
   const totalSelectedRows = datasetYears?.years
@@ -341,42 +337,7 @@ export const ModelLabPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* View Mode Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setActiveTab('advance')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-150 ${
-              activeTab === 'advance'
-                ? 'bg-brand-600 text-white shadow-md shadow-brand-500/20'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-emerald-300" />
-            <span>⚡ Advance Training (Chunked & Save Points)</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/20 text-white font-semibold">
-              NEW
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('standard')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-150 ${
-              activeTab === 'standard'
-                ? 'bg-brand-600 text-white shadow-md shadow-brand-500/20'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Standard Workbench</span>
-          </button>
-        </div>
-
-        <div className="text-xs font-mono text-brand-600 dark:text-cyan-300 flex items-center gap-2 px-3 py-1 font-medium">
-          <span className="w-2 h-2 rounded-full bg-brand-500 dark:bg-cyan-400 animate-pulse" />
-          <span>{statusMessage}</span>
-        </div>
-      </div>
+      <div role="status" aria-live="polite" className="sr-only">{statusMessage.replace(/^[^A-Za-z0-9]+/, '')}</div>
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2 shadow-sm">
@@ -398,32 +359,12 @@ export const ModelLabPage: React.FC = () => {
       {/* ==================================================================== */}
       {activeTab === 'advance' && (
         <div className="space-y-6">
-          {/* Executive Architecture Banner Answering User's Question */}
-          <div className="rounded-xl p-4 sm:p-5 bg-gradient-to-r from-emerald-500/10 via-brand-500/10 to-teal-500/10 border border-emerald-500/30 dark:border-emerald-500/20 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-emerald-500 text-white shadow-md shadow-emerald-500/20 flex-shrink-0">
-                <ShieldCheck className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Batch & Save-Point Architecture • No Need to Delete Old Models
-                  </h4>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                    PROTECTED WEIGHTS
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <strong>You do NOT need to delete old model files!</strong> Our chunked training pipeline trains your large dataset (e.g., 946k rows) year-by-year in RAM-friendly chunks. At each year completion, an immutable checkpoint save-point is created in <code className="font-mono text-emerald-600 dark:text-emerald-400">data/models/checkpoints/</code> and active primary weights are upgraded automatically. Sample limits are skipped so 100% of rows are trained!
-                </p>
-              </div>
-            </div>
-          </div>
+
 
           {/* Main Advance Configuration Card */}
-          <div className="glass-panel rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+          <div className="space-y-4">
             {/* Step 1: Dataset CSV Selection */}
-            <div>
+            <div className="glass-panel rounded-xl border border-slate-200 p-4 dark:border-slate-800">
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                   <FileSpreadsheet className="w-4 h-4 text-brand-600 dark:text-brand-400" />
@@ -468,36 +409,36 @@ export const ModelLabPage: React.FC = () => {
             </div>
 
             {/* Step 2: Year Selection (Full File Chunking) */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800/80 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="glass-panel rounded-xl border border-slate-200 p-4 dark:border-slate-800 space-y-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-emerald-500" />
-                    Step 2: Year Selection (Sequential Chunk Pipeline)
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Step 2. Select training years
                   </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Select individual years or full 10-year spectrum. Each year trains on 100% of data and saves a checkpoint.
+                  <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
+                    Choose the years to include. Each selected year is trained separately and saved as a model checkpoint.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mr-1 text-xs text-slate-500 dark:text-slate-400"><strong className="text-slate-800 dark:text-slate-200">{selectedYears.length}</strong> of {datasetYears?.years?.length ?? 0} selected</span>
                   <button
                     onClick={selectAllYears}
-                    className="text-[11px] px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
-                    Select All Years
+                    Select all
                   </button>
                   <button
                     onClick={selectRecentYears}
-                    className="text-[11px] px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
-                    Recent (2023–2025)
+                    Recent years
                   </button>
                   <button
                     onClick={() => setSelectedYears([])}
-                    className="text-[11px] px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
-                    Clear
+                    Clear selection
                   </button>
                 </div>
               </div>
@@ -508,33 +449,33 @@ export const ModelLabPage: React.FC = () => {
                   <span>Scanning dataset years and row partitions…</span>
                 </div>
               ) : datasetYears?.years && datasetYears.years.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 pt-1">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
                   {datasetYears.years.map((y) => {
                     const isSelected = selectedYears.includes(y.year);
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={y.year}
                         onClick={() => toggleAdvanceYear(y.year)}
-                        className={`p-2.5 rounded-lg border cursor-pointer select-none transition-all flex flex-col justify-between ${
+                        aria-pressed={isSelected}
+                        className={`min-h-[72px] rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 ${
                           isSelected
-                            ? 'bg-emerald-50 border-emerald-500 text-slate-900 shadow-sm dark:bg-emerald-950/40 dark:border-emerald-500/60 dark:text-white'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 dark:bg-slate-900/40 dark:border-slate-800 dark:text-slate-400'
+                            ? 'border-brand-600 bg-brand-50/70 dark:border-brand-700 dark:bg-brand-950/20'
+                            : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/30 dark:hover:border-slate-600 dark:hover:bg-slate-900'
                         }`}
                       >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-bold text-sm font-mono text-slate-900 dark:text-white">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
                             {y.year}
                           </span>
-                          {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Square className="w-4 h-4 text-slate-400" />
-                          )}
-                        </div>
-                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          <span aria-hidden="true" className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-brand-600 bg-brand-600 dark:border-brand-500 dark:bg-brand-500' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'}`}>
+                            {isSelected && <span className="h-1.5 w-1.5 rounded-sm bg-white" />}
+                          </span>
+                        </span>
+                        <span className="mt-1.5 block text-xs tabular-nums text-slate-500 dark:text-slate-400">
                           {y.rows.toLocaleString()} rows
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -545,26 +486,25 @@ export const ModelLabPage: React.FC = () => {
               )}
 
               {/* Selected Years Summary Counter */}
-              <div className="flex items-center justify-between text-xs font-mono pt-2 border-t border-slate-200 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-400">
-                  Selected Years: <strong className="text-brand-600 dark:text-cyan-300">{selectedYears.length}</strong>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Training period <strong className="font-medium text-slate-800 dark:text-slate-200">{selectedYears.length ? `${Math.min(...selectedYears)}–${Math.max(...selectedYears)}` : 'Not selected'}</strong>
                 </span>
-                <span className="text-slate-600 dark:text-slate-400">
-                  Total Training Rows:{' '}
-                  <strong className="text-emerald-600 dark:text-emerald-400">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Rows included:{' '}
+                  <strong className="font-semibold tabular-nums text-slate-900 dark:text-white">
                     {totalSelectedRows.toLocaleString()}
                   </strong>{' '}
-                  (100% of selected chunks)
                 </span>
               </div>
             </div>
 
             {/* Step 3: Hyperparameter Customization & Auto-Omitted Notice */}
-            <div>
+            <div className="glass-panel rounded-xl border border-slate-200 p-4 dark:border-slate-800">
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                   <Sliders className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-                  Step 3: User Hyperparameters
+                  Step 3: Training parameters
                 </label>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                   {targetLabel}
@@ -624,95 +564,80 @@ export const ModelLabPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Automated Parameters Notice Banner */}
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-6 gap-y-2">
-                <span className="flex items-center gap-1.5 font-sans font-semibold text-slate-800 dark:text-slate-300">
-                  <Info className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-                  Automated Settings:
-                </span>
-                <span>• Sample Limit: <strong className="text-emerald-600 dark:text-emerald-400">Skipped (100% of rows)</strong></span>
-                <span>• Market Session: <strong className="text-slate-800 dark:text-slate-200">09:15 – 15:30 IST</strong></span>
-                <span>• Interval: <strong className="text-slate-800 dark:text-slate-200">1m</strong></span>
-                <span>• Prediction Horizon: <strong className="text-slate-800 dark:text-slate-200">5m</strong></span>
-                <span>• Save-Points: <strong className="text-emerald-600 dark:text-emerald-400">Enabled</strong></span>
-              </div>
             </div>
 
             {/* Step 4: Models to Train Selection */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800/80">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                  Step 4: Models to Train ({advanceModelIds.length}/6 selected)
-                </span>
+            <div className="glass-panel rounded-xl border border-slate-200 p-4 dark:border-slate-800 sm:p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Step 4. Choose models</h4>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Choose which models to train for each output.</p>
+                </div>
                 <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 dark:text-slate-400"><strong className="text-slate-800 dark:text-slate-200">{advanceModelIds.length}</strong> of {availableModels.length} selected</span>
+                  <span className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
                   <button
                     onClick={selectAllAdvanceModels}
-                    className="text-xs px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
+                    className="rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
-                    Select all 6
+                    Select all
                   </button>
                   <button
                     onClick={clearAdvanceModels}
-                    className="text-xs px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
+                    className="rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     Clear
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {availableModels.map((item) => {
-                  const isChecked = advanceModelIds.includes(item.model_id);
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {[
+                  { task: 'regression', title: 'Price forecast', description: 'Estimate the future NIFTY 50 price.' },
+                  { task: 'classification', title: 'Market direction', description: 'Estimate whether the market will move up or down.' },
+                ].map((group) => {
+                  const models = availableModels.filter((item) => item.task_type === group.task);
+                  const selectedCount = models.filter((item) => advanceModelIds.includes(item.model_id)).length;
                   return (
-                    <div
-                      key={item.model_id}
-                      onClick={() => toggleAdvanceModel(item.model_id)}
-                      className={`p-3 rounded-lg border cursor-pointer select-none transition-all flex items-center justify-between ${
-                        isChecked
-                          ? 'bg-emerald-50 border-emerald-500 text-slate-900 shadow-sm dark:bg-brand-950/40 dark:border-brand-500/50 dark:text-white'
-                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 dark:bg-slate-900/40 dark:border-slate-800 dark:text-slate-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        {isChecked ? (
-                          <CheckSquare className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400" />
-                        )}
+                    <section key={group.task} className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/50">
+                      <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                         <div>
-                          <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                            {item.model_name}
-                          </p>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono capitalize">
-                            {item.task_type} • {item.model_id}
-                          </p>
+                          <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{group.title}</h5>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{group.description}</p>
                         </div>
+                        <span className="shrink-0 pt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">{selectedCount}/{models.length}</span>
                       </div>
-                      <span
-                        className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold ${
-                          item.task_type === 'regression'
-                            ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800/40'
-                            : 'bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800/40'
-                        }`}
-                      >
-                        {item.task_type === 'regression' ? 'PRICE' : 'DIR'}
-                      </span>
-                    </div>
+                      <div className="px-3">
+                        {models.map((item) => {
+                          const isChecked = advanceModelIds.includes(item.model_id);
+                          return (
+                            <button type="button" key={item.model_id} onClick={() => toggleAdvanceModel(item.model_id)} aria-pressed={isChecked}
+                              className="flex w-full items-center gap-3 border-b border-slate-100 px-1 py-3 text-left last:border-0 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 dark:border-slate-800/70 dark:hover:bg-slate-900">
+                              <span aria-hidden="true" className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isChecked ? 'border-brand-600 bg-brand-600 dark:border-brand-500 dark:bg-brand-500' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'}`}>
+                                {isChecked && <span className="h-1.5 w-1.5 rounded-sm bg-white" />}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className={`block text-sm font-medium ${isChecked ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}`}>{item.model_name}</span>
+                                <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">{item.model_id}</span>
+                              </span>
+                              <span className={`shrink-0 text-[11px] font-medium ${isChecked ? 'text-brand-700 dark:text-brand-300' : 'text-slate-400 dark:text-slate-500'}`}>{isChecked ? 'Included' : 'Add'}</span>
+                            </button>
+                          );
+                        })}
+                        {models.length === 0 && <p className="px-1 py-4 text-xs text-slate-500 dark:text-slate-400">No models available for this output.</p>}
+                      </div>
+                    </section>
                   );
                 })}
               </div>
             </div>
 
             {/* Launch Advance Chunk Training Button */}
-            <div className="flex flex-col sm:flex-row items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800 gap-3">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Chunked pipeline trains each selected year sequentially, dumping save-point checkpoints so progress is never lost.
-              </p>
-
+            <div className="glass-panel flex flex-col sm:flex-row items-center justify-between rounded-xl border border-slate-200 p-4 dark:border-slate-800 gap-3">
               <button
                 onClick={handleTrainAdvance}
                 disabled={advanceLoading || selectedYears.length === 0 || advanceModelIds.length === 0}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-500/20 transition disabled:opacity-50 font-mono"
+                className="ml-auto w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-500/20 transition disabled:opacity-50 font-mono"
               >
                 {advanceLoading ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
@@ -721,8 +646,8 @@ export const ModelLabPage: React.FC = () => {
                 )}
                 <span>
                   {advanceLoading
-                    ? 'Training Chunks & Saving Points…'
-                    : `⚡ Launch Advance Training (${selectedYears.length} yr, ${advanceModelIds.length} models)`}
+                    ? 'Training models and saving checkpoints…'
+                    : `Launch training (${selectedYears.length} yr, ${advanceModelIds.length} models)`}
                 </span>
               </button>
             </div>
@@ -797,18 +722,18 @@ export const ModelLabPage: React.FC = () => {
           )}
 
           {/* Saved Checkpoints Ledger Bank */}
-          <div className="glass-panel rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <details className="glass-panel group rounded-xl border border-slate-200 dark:border-slate-800">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Database className="w-4 h-4 text-emerald-500" />
-                  Checkpoint Save-Point Bank ({checkpointsList.length} saved points)
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Saved training runs
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Immutable checkpoint artifacts preserved in <code className="font-mono">data/models/checkpoints/</code>. You can restore any checkpoint to active weights.
-                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{checkpointsList.length} saved checkpoints · open to review results or restore a model</p>
               </div>
-
+              <span className="text-xs font-medium text-brand-700 dark:text-brand-300">View saved runs</span>
+            </summary>
+            <div className="space-y-4 border-t border-slate-200 p-5 dark:border-slate-800">
+            <div className="flex justify-end">
               <button
                 onClick={async () => {
                   setLoadingCheckpoints(true);
@@ -820,7 +745,7 @@ export const ModelLabPage: React.FC = () => {
                 className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 text-xs font-mono font-medium transition flex items-center gap-1.5"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingCheckpoints ? 'animate-spin' : ''}`} />
-                <span>Refresh Bank</span>
+                <span>Refresh</span>
               </button>
             </div>
 
@@ -916,7 +841,8 @@ export const ModelLabPage: React.FC = () => {
                 </table>
               </div>
             )}
-          </div>
+            </div>
+          </details>
         </div>
       )}
 
@@ -931,19 +857,19 @@ export const ModelLabPage: React.FC = () => {
               <div>
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                   <Cpu className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-                  Standard Model Training Workbench
+                  Train models
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Train tabular models with custom date ranges, sample caps, and chronological validation
+                  Choose a dataset and models, set the training period, then start training.
                 </p>
               </div>
             </div>
 
             {/* Dataset Row */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-              <div className="md:col-span-2">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-4 mb-2">
+              <div>
                 <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">
-                  Training Dataset CSV
+                  1. Choose a dataset
                 </label>
                 <div className="flex gap-2">
                   <select
@@ -962,91 +888,74 @@ export const ModelLabPage: React.FC = () => {
                     disabled={loading}
                     className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 text-xs font-medium border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 shadow-sm whitespace-nowrap transition"
                   >
-                    Inspect Dataset
+                    {loading ? <span className="inline-flex items-center gap-2"><RefreshCw className="w-3.5 h-3.5 animate-spin" />Inspecting…</span> : 'Inspect'}
                   </button>
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-400 block mb-1.5">
-                  Target Contract
-                </label>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-300 shadow-sm truncate">
-                  {targetLabel}
-                </div>
-              </div>
             </div>
+            <p className="mb-5 text-[11px] text-slate-500 dark:text-slate-400">Choose a CSV file with historical prices and target columns.</p>
 
-            {/* Models to Train Box */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800/80 mb-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
-                  Models to train on the same dataset ({selectedModelIds.length}/6 selected)
-                </span>
+            {/* Model selection */}
+            <section className="mb-5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/30 sm:p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">2. Choose models</h4>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Choose the outputs you want to train. You can select multiple models.</p>
+                </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={selectAll}
-                    className="text-xs px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
-                  >
-                    Select all six
-                  </button>
-                  <button
-                    onClick={clearSelection}
-                    className="text-xs px-2.5 py-1 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 font-medium shadow-sm transition"
-                  >
-                    Clear
-                  </button>
+                  <span className="text-xs text-slate-500 dark:text-slate-400"><strong className="text-slate-800 dark:text-slate-200">{selectedModelIds.length}</strong> of {availableModels.length} selected</span>
+                  <span className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+                  <button onClick={selectAll} className="rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">Select all</button>
+                  <button onClick={clearSelection} className="rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">Clear</button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {availableModels.map((item) => {
-                  const isChecked = selectedModelIds.includes(item.model_id);
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {[
+                  { task: 'regression', title: 'Price forecast', description: 'Estimate the future NIFTY 50 price.' },
+                  { task: 'classification', title: 'Market direction', description: 'Estimate whether the market will move up or down.' },
+                ].map((group) => {
+                  const models = availableModels.filter((item) => item.task_type === group.task);
+                  const selectedCount = models.filter((item) => selectedModelIds.includes(item.model_id)).length;
                   return (
-                    <div
-                      key={item.model_id}
-                      onClick={() => toggleModel(item.model_id)}
-                      className={`p-3 rounded-lg border cursor-pointer select-none transition-all flex items-center justify-between ${
-                        isChecked
-                          ? 'bg-emerald-50 border-emerald-500 text-slate-900 shadow-sm dark:bg-brand-950/40 dark:border-brand-500/50 dark:text-white'
-                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 dark:bg-slate-900/40 dark:border-slate-800 dark:text-slate-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        {isChecked ? (
-                          <CheckSquare className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400" />
-                        )}
+                    <div key={group.task} className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/50">
+                      <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                         <div>
-                          <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                            {item.model_name}
-                          </p>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono capitalize">
-                            {item.task_type} • {item.model_id}
-                          </p>
+                          <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{group.title}</h5>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{group.description}</p>
                         </div>
+                        <span className="shrink-0 pt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">{selectedCount}/{models.length}</span>
                       </div>
-                      <span
-                        className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold ${
-                          item.task_type === 'regression'
-                            ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800/40'
-                            : 'bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800/40'
-                        }`}
-                      >
-                        {item.task_type === 'regression' ? 'CONT' : 'BINARY'}
-                      </span>
+                      <div className="px-3">
+                        {models.map((item) => {
+                          const isChecked = selectedModelIds.includes(item.model_id);
+                          return (
+                            <button type="button" key={item.model_id} onClick={() => toggleModel(item.model_id)} aria-pressed={isChecked}
+                              className="flex w-full items-center gap-3 border-b border-slate-100 px-1 py-3 text-left last:border-0 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 dark:border-slate-800/70 dark:hover:bg-slate-900">
+                              <span aria-hidden="true" className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isChecked ? 'border-brand-600 bg-brand-600 dark:border-brand-500 dark:bg-brand-500' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'}`}>
+                                {isChecked && <span className="h-1.5 w-1.5 rounded-sm bg-white" />}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className={`block text-sm font-medium ${isChecked ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}`}>{item.model_name}</span>
+                                <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">{item.model_id}</span>
+                              </span>
+                              <span className={`shrink-0 text-[11px] font-medium ${isChecked ? 'text-brand-700 dark:text-brand-300' : 'text-slate-400 dark:text-slate-500'}`}>{isChecked ? 'Included' : 'Add'}</span>
+                            </button>
+                          );
+                        })}
+                        {models.length === 0 && <p className="px-1 py-4 text-xs text-slate-500 dark:text-slate-400">No models available for this output.</p>}
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </section>
 
-            {/* Hyperparameters Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+            <div className="mb-4 grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Interval
+                  Candle size
                 </label>
                 <select
                   value={interval}
@@ -1061,7 +970,7 @@ export const ModelLabPage: React.FC = () => {
 
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Horizon (min)
+                  Predict after (minutes)
                 </label>
                 <input
                   type="number"
@@ -1071,9 +980,14 @@ export const ModelLabPage: React.FC = () => {
                 />
               </div>
 
+            </div>
+
+            <details className="mb-5 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/40">
+              <summary className="cursor-pointer px-3.5 py-3 text-xs font-semibold text-slate-700 marker:text-slate-400 dark:text-slate-200">Advanced options</summary>
+              <div className="grid grid-cols-1 gap-4 border-t border-slate-200 p-3.5 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Validation (%)
+                  Validation data (%)
                 </label>
                 <input
                   type="number"
@@ -1087,7 +1001,7 @@ export const ModelLabPage: React.FC = () => {
 
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Sample Limit
+                  Maximum training rows
                 </label>
                 <input
                   type="number"
@@ -1099,7 +1013,7 @@ export const ModelLabPage: React.FC = () => {
 
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Tree Max Depth
+                  Maximum tree depth
                 </label>
                 <input
                   type="number"
@@ -1113,7 +1027,7 @@ export const ModelLabPage: React.FC = () => {
 
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Estimators
+                  Number of trees
                 </label>
                 <input
                   type="number"
@@ -1124,13 +1038,18 @@ export const ModelLabPage: React.FC = () => {
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white shadow-sm"
                 />
               </div>
-            </div>
+              </div>
+            </details>
 
             {/* Date and Time Row */}
+            <div className="mb-3">
+              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">3. Set the training period</h4>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Choose which dates and market hours to include.</p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Date From
+                  Start date
                 </label>
                 <input
                   type="date"
@@ -1141,7 +1060,7 @@ export const ModelLabPage: React.FC = () => {
               </div>
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Date To
+                  End date
                 </label>
                 <input
                   type="date"
@@ -1152,7 +1071,7 @@ export const ModelLabPage: React.FC = () => {
               </div>
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Time From
+                  Start time
                 </label>
                 <input
                   type="time"
@@ -1163,7 +1082,7 @@ export const ModelLabPage: React.FC = () => {
               </div>
               <div>
                 <label className="text-[11px] font-medium text-slate-700 dark:text-slate-400 block mb-1">
-                  Time To
+                  End time
                 </label>
                 <input
                   type="time"
@@ -1177,7 +1096,7 @@ export const ModelLabPage: React.FC = () => {
             {/* Trigger Train Button */}
             <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sequential single-process execution ensures models do not fight for CPU or memory.
+                Models train one at a time to keep resource use steady.
               </p>
               <button
                 onClick={handleTrainBatch}
@@ -1185,7 +1104,7 @@ export const ModelLabPage: React.FC = () => {
                 className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold shadow-md glow-brand transition disabled:opacity-50"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                <span>Train Selected Models ({selectedModelIds.length})</span>
+                <span>{loading ? `Training ${selectedModelIds.length} ${selectedModelIds.length === 1 ? 'model' : 'models'}…` : `Train ${selectedModelIds.length} ${selectedModelIds.length === 1 ? 'model' : 'models'}`}</span>
               </button>
             </div>
           </div>
@@ -1264,68 +1183,57 @@ export const ModelLabPage: React.FC = () => {
       {/* ==================================================================== */}
       {/* SECTION: REGISTERED ACTIVE MODELS IN SQLITE                         */}
       {/* ==================================================================== */}
-      <div className="glass-panel rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-              <Database className="w-4 h-4 text-emerald-500" />
-              Active Models in SQLite Registry ({trainedModels.length} models)
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Active primary artifacts currently utilized for real-time inference and backtesting
-            </p>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-slate-800">
+      <details className="glass-panel group rounded-xl border border-slate-200 dark:border-slate-800">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden">
+          <span>
+            <span className="block text-sm font-semibold text-slate-900 dark:text-white">Trained models</span>
+            <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">Review model status, training data, and evaluation results.</span>
+          </span>
+          <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">{trainedModels.length} {trainedModels.length === 1 ? 'model' : 'models'}</span>
+        </summary>
+        <div className="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <table className="w-full min-w-[1050px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-400">
               <tr>
-                <th className="py-2.5 px-3">Model</th>
-                <th className="py-2.5 px-3">Task</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3 text-right">Features</th>
-                <th className="py-2.5 px-3 text-right">Train Rows</th>
-                <th className="py-2.5 px-3 text-right">Val Rows</th>
-                <th className="py-2.5 px-3 text-right">MAE</th>
-                <th className="py-2.5 px-3 text-right">RMSE / Acc</th>
-                <th className="py-2.5 px-3 text-right">F1 / R²</th>
-                <th className="py-2.5 px-3">Artifact File</th>
+                <th rowSpan={2} className="px-4 py-3 align-middle">Model</th>
+                <th rowSpan={2} className="px-3 py-3 align-middle">Status</th>
+                <th colSpan={3} className="border-l border-slate-200 px-3 py-2 text-center dark:border-slate-800">Training data</th>
+                <th colSpan={3} className="border-l border-slate-200 px-3 py-2 text-center dark:border-slate-800">Evaluation</th>
+                <th rowSpan={2} className="border-l border-slate-200 px-3 py-3 align-middle dark:border-slate-800">Model file</th>
+              </tr>
+              <tr className="border-t border-slate-200 dark:border-slate-800">
+                <th className="border-l border-slate-200 px-3 py-2 text-right dark:border-slate-800">Features</th>
+                <th className="px-3 py-2 text-right">Training rows</th>
+                <th className="px-3 py-2 text-right">Validation rows</th>
+                <th className="border-l border-slate-200 px-3 py-2 text-right dark:border-slate-800">MAE</th>
+                <th className="px-3 py-2 text-right">RMSE / accuracy</th>
+                <th className="px-3 py-2 text-right">F1 / R²</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
               {trainedModels.map((m) => (
-                <tr key={m.model_id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
-                    {m.model_name}
+                <tr key={m.model_id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/35">
+                  <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                    <span className="block">{m.model_name}</span>
+                    <span className="mt-0.5 block text-[11px] font-normal text-slate-500 dark:text-slate-400">{m.task_type === 'classification' ? 'Market direction' : 'Price forecast'}</span>
                   </td>
-                  <td className="py-2.5 px-3">
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded ${
-                        m.task_type === 'regression'
-                          ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800/40'
-                          : 'bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800/40'
-                      }`}
-                    >
-                      {m.task_type}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3">
+                  <td className="px-3 py-3">
                     <StatusBadge status={m.status} />
                   </td>
-                  <td className="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">
+                  <td className="border-l border-slate-100 px-3 py-3 text-right tabular-nums text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     {m.feature_count ?? '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">
+                  <td className="px-3 py-3 text-right tabular-nums text-slate-500 dark:text-slate-400">
                     {m.samples_train?.toLocaleString() ?? '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">
+                  <td className="px-3 py-3 text-right tabular-nums text-slate-500 dark:text-slate-400">
                     {m.samples_validation?.toLocaleString() ?? '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-cyan-600 dark:text-cyan-300 font-bold">
+                  <td className="border-l border-slate-100 px-3 py-3 text-right font-medium tabular-nums text-slate-700 dark:border-slate-800 dark:text-slate-200">
                     {m.mae != null ? m.mae.toFixed(4) : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-bold">
+                  <td className="px-3 py-3 text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">
                     {m.task_type === 'classification'
                       ? m.accuracy != null
                         ? `${m.accuracy.toFixed(1)}%`
@@ -1334,7 +1242,7 @@ export const ModelLabPage: React.FC = () => {
                       ? m.rmse.toFixed(4)
                       : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-indigo-600 dark:text-indigo-300 font-bold">
+                  <td className="px-3 py-3 text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">
                     {m.task_type === 'classification'
                       ? m.f1 != null
                         ? `${m.f1.toFixed(1)}%`
@@ -1344,7 +1252,7 @@ export const ModelLabPage: React.FC = () => {
                       : '—'}
                   </td>
                   <td
-                    className="py-2.5 px-3 text-slate-500 dark:text-slate-400 text-[10px] max-w-xs truncate"
+                    className="max-w-xs truncate border-l border-slate-100 px-3 py-3 font-mono text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400"
                     title={m.artifact_path || ''}
                   >
                     {m.artifact_path?.split(/[\\/]/).pop() || '—'}
@@ -1354,7 +1262,8 @@ export const ModelLabPage: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </div>
+        </div>
+      </details>
     </div>
   );
 };

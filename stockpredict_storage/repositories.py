@@ -140,6 +140,14 @@ class PredictionRepository:
                 (limit,),
             ).fetchall()]
 
+    def clear_history(self) -> int:
+        """Delete all prediction records; related feedback is removed by the FK cascade."""
+        with self.db.connect() as conn:
+            count = int(conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] or 0)
+            conn.execute("DELETE FROM predictions")
+            conn.commit()
+            return count
+
     def summary(self):
         with self.db.connect() as conn:
             row = conn.execute(

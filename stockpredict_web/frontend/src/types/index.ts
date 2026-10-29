@@ -143,6 +143,10 @@ export interface HistoricalTestResult {
   rmse: number | null;
   r2: number | null;
   direction_accuracy: number | null;
+  regression_accuracy?: number | null;
+  price_accuracy?: number | null;
+  avg_error_rate?: number | null;
+  avg_price_error?: number | null;
   correct_direction: number | null;
   evaluated_direction_samples: number | null;
   baseline_mae: number | null;
@@ -278,6 +282,9 @@ export interface HistoryItem {
 
 export interface SettingsData {
   trading_feedback_enabled: boolean;
+  advanced_mode?: boolean;
+  show_model_registry?: boolean;
+  show_latest_prediction_details?: boolean;
   default_symbol: string;
   default_interval: string;
   default_input_window_minutes: number;

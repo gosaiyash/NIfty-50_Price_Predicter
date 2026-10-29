@@ -163,6 +163,17 @@ class HistoricalTestRequest(BaseModel):
     interval: str = "1m"
 
 
+class ReplayRangeTestRequest(BaseModel):
+    symbol: str = "NIFTY50"
+    interval: str = "1m"
+    model_id: str = "all_models_ensemble"
+    date_from: str
+    date_to: str
+    input_window_minutes: int = 30
+    horizon_minutes: int = 5
+    period: str = "7d"
+
+
 class HistoricalTestRow(BaseModel):
     datetime: str
     current_price: Optional[float] = None
@@ -182,6 +193,10 @@ class HistoricalTestResponse(BaseModel):
     rmse: Optional[float] = None
     r2: Optional[float] = None
     direction_accuracy: Optional[float] = None
+    regression_accuracy: Optional[float] = None
+    price_accuracy: Optional[float] = None
+    avg_error_rate: Optional[float] = None
+    avg_price_error: Optional[float] = None
     correct_direction: Optional[int] = None
     evaluated_direction_samples: Optional[int] = None
     baseline_mae: Optional[float] = None
@@ -394,6 +409,9 @@ class HistoryResponse(BaseModel):
 
 class SettingsGetResponse(BaseModel):
     trading_feedback_enabled: bool = False
+    advanced_mode: bool = False
+    show_model_registry: bool = False
+    show_latest_prediction_details: bool = False
     default_symbol: str = "NIFTY50"
     default_interval: str = "1m"
     default_input_window_minutes: int = 30
@@ -407,6 +425,9 @@ class SettingsGetResponse(BaseModel):
 
 class SettingsUpdateRequest(BaseModel):
     trading_feedback_enabled: Optional[bool] = None
+    advanced_mode: Optional[bool] = None
+    show_model_registry: Optional[bool] = None
+    show_latest_prediction_details: Optional[bool] = None
     default_symbol: Optional[str] = None
     default_interval: Optional[str] = None
     default_input_window_minutes: Optional[int] = None

@@ -64,7 +64,11 @@ class ModelTrainingService:
 
     def __init__(self, model_repository=None, artifact_dir: str | Path = "data/models"):
         self.model_repository = model_repository
-        self.artifact_dir = Path(artifact_dir)
+        path = Path(artifact_dir)
+        if not path.is_absolute():
+            project_root = Path(__file__).resolve().parent.parent
+            path = project_root / path
+        self.artifact_dir = path.resolve()
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         self.checkpoints_dir = self.artifact_dir / "checkpoints"
         self.checkpoints_dir.mkdir(parents=True, exist_ok=True)

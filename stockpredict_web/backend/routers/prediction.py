@@ -19,6 +19,7 @@ from stockpredict_web.backend.schemas import (
     InspectCsvRequest,
     InspectCsvResponse,
     HistoricalTestRequest,
+    ReplayRangeTestRequest,
     HistoricalTestResponse,
     HistoricalTestRow,
 )
@@ -347,6 +348,9 @@ def run_historical_test(req: HistoricalTestRequest):
             rmse=result.rmse,
             r2=None if result.r2 is not None and (result.r2 != result.r2) else result.r2,
             direction_accuracy=result.direction_accuracy,
+            regression_accuracy=result.regression_accuracy,
+            avg_error_rate=result.avg_error_rate,
+            avg_price_error=result.avg_price_error,
             correct_direction=result.correct_direction,
             evaluated_direction_samples=result.evaluated_direction_samples,
             baseline_mae=result.baseline_mae,
@@ -366,4 +370,118 @@ def run_historical_test(req: HistoricalTestRequest):
         )
     except Exception as exc:
         logger.error(f"Historical test failed: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/replay-range-test", response_model=HistoricalTestResponse)
+def run_replay_range_test(req: ReplayRangeTestRequest):
+    """Evaluate live model inference across a date range in the provider's recent market data."""
+    try:
+        import numpy as np
+        import pandas as pd
+
+        services = get_services()
+        provider = getattr(services.data, "provider", None)
+        if provider is None or not hasattr(provider, "fetch_raw"):
+            raise ValueError("The configured market provider does not support historical replay.")
+        start = pd.Timestamp(datetime.strptime(req.date_from, "%Y-%m-%d")).tz_localize("Asia/Kolkata")
+        end = pd.Timestamp(datetime.strptime(req.date_to, "%Y-%m-%d")).tz_localize("Asia/Kolkata") + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+        if start > end:
+            raise ValueError("Start date must be on or before end date.")
+        if req.input_window_minutes < 1 or req.horizon_minutes < 1:
+            raise ValueError("Input window and prediction horizon must be greater than zero.")
+
+        frame = provider.fetch_raw(req.symbol, interval=req.interval, period=req.period)
+        if frame is None or frame.empty:
+            raise ValueError("No market candles are available for the selected period.")
+        frame = frame.copy()
+        frame["datetime"] = pd.to_datetime(frame["datetime"], errors="coerce")
+        if frame["datetime"].dt.tz is None:
+            frame["datetime"] = frame["datetime"].dt.tz_localize("Asia/Kolkata")
+        else:
+            frame["datetime"] = frame["datetime"].dt.tz_convert("Asia/Kolkata")
+        frame = frame.dropna(subset=["datetime", "Close"]).sort_values("datetime").drop_duplicates("datetime").reset_index(drop=True)
+        mins_per_candle = {"1m": 1, "2m": 2, "5m": 5, "15m": 15, "30m": 30, "60m": 60, "1h": 60}.get(req.interval, 1)
+        stride = max(1, int(np.ceil(req.horizon_minutes / mins_per_candle)))
+        history_size = max(req.input_window_minutes + 30, 60)
+        # Timestamp.value is always nanoseconds. DatetimeIndex.asi8 may use
+        # the source resolution (often seconds), which would make range bounds
+        # incomparable and incorrectly produce an empty range.
+        timestamps = np.fromiter(
+            (stamp.value for stamp in pd.DatetimeIndex(frame["datetime"])),
+            dtype=np.int64,
+            count=len(frame),
+        )
+        rows = []
+        start_idx = int(np.searchsorted(timestamps, start.value, side="left"))
+        end_idx = int(np.searchsorted(timestamps, end.value, side="right"))
+        # Keep tests responsive while spreading samples across the full selected range.
+        max_forecasts = 120
+        range_start_idx = max(start_idx, history_size - 1)
+        range_stride = stride * max(1, int(np.ceil(max(0, end_idx - range_start_idx) / max(1, stride * max_forecasts))))
+        for idx in range(range_start_idx, end_idx, range_stride):
+            point = frame.iloc[idx]["datetime"]
+            minute = point.hour * 60 + point.minute
+            if minute < 9 * 60 + 15 or minute > 15 * 60 + 30:
+                continue
+            target_ns = (point + pd.Timedelta(minutes=req.horizon_minutes)).value
+            target_idx = int(np.searchsorted(timestamps, target_ns, side="left"))
+            if target_idx >= len(frame):
+                continue
+            sample = frame.iloc[max(0, idx - history_size + 1):idx + 1].copy()
+            live_req = LivePredictionRequest(
+                symbol=req.symbol, interval=req.interval,
+                input_window_minutes=req.input_window_minutes,
+                prediction_horizon_minutes=req.horizon_minutes,
+                model_id=req.model_id,
+            )
+            prediction = services.models.predict_live(sample, live_req)
+            current = float(frame.iloc[idx]["Close"])
+            predicted = float(prediction["predicted_price"])
+            actual = float(frame.iloc[target_idx]["Close"])
+            predicted_direction = prediction.get("predicted_direction")
+            actual_direction = 1 if actual > current else (0 if actual < current else None)
+            err = abs(predicted - actual)
+            rows.append({
+                "datetime": point.isoformat(), "current_price": current,
+                "predicted_price": predicted, "actual_price": actual,
+                "error": err, "error_pct": err / abs(actual) * 100 if actual else None,
+                "predicted_direction": predicted_direction,
+                "actual_direction": actual_direction,
+                "direction_correct": bool(predicted_direction == actual_direction) if actual_direction is not None and predicted_direction is not None else None,
+            })
+        if not rows:
+            raise ValueError("No evaluable predictions in that date range. Choose dates with enough candles and completed target times.")
+
+        actuals = np.asarray([r["actual_price"] for r in rows], dtype=float)
+        preds = np.asarray([r["predicted_price"] for r in rows], dtype=float)
+        current = np.asarray([r["current_price"] for r in rows], dtype=float)
+        errors = preds - actuals
+        directions = [r for r in rows if r["direction_correct"] is not None]
+        mae = float(np.mean(np.abs(errors)))
+        rmse = float(np.sqrt(np.mean(errors ** 2)))
+        ss_total = float(np.sum((actuals - np.mean(actuals)) ** 2))
+        r2 = 1 - float(np.sum(errors ** 2)) / ss_total if ss_total > 0 else None
+        baseline_mae = float(np.mean(np.abs(current - actuals)))
+        baseline_rmse = float(np.sqrt(np.mean((current - actuals) ** 2)))
+        direction_accuracy = (sum(r["direction_correct"] for r in directions) / len(directions) * 100) if directions else None
+        avg_error_rate = float(np.mean([r["error_pct"] for r in rows if r["error_pct"] is not None]))
+        first_dt = pd.Timestamp(rows[0]["datetime"])
+        last_dt = pd.Timestamp(rows[-1]["datetime"])
+        model_path = services.models.get_model_path(req.model_id) or "ensemble"
+        task_type = "ensemble" if req.model_id == "all_models_ensemble" else prediction.get("task_type", "regression")
+        return HistoricalTestResponse(
+            samples=len(rows), task_type=task_type,
+            mae=mae, rmse=rmse, r2=r2, direction_accuracy=direction_accuracy,
+            regression_accuracy=max(0.0, 100 - avg_error_rate) if task_type != "classification" else None, avg_error_rate=avg_error_rate,
+            price_accuracy=max(0.0, 100 - avg_error_rate),
+            avg_price_error=mae, correct_direction=sum(r["direction_correct"] for r in directions),
+            evaluated_direction_samples=len(directions), baseline_mae=baseline_mae,
+            baseline_rmse=baseline_rmse, accuracy=None, precision=None, recall=None, f1=None,
+            majority_accuracy=None, date_from=req.date_from, date_to=req.date_to,
+            time_from="09:15", time_to="15:30", model_id=req.model_id,
+            model_path=str(model_path), rows=rows,
+        )
+    except Exception as exc:
+        logger.error(f"Replay range test failed: {exc}")
         raise HTTPException(status_code=400, detail=str(exc))

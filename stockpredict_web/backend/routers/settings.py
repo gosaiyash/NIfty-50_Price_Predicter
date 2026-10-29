@@ -18,6 +18,9 @@ def get_application_settings():
     db = services.prediction_repository.db
 
     feedback_enabled = (services.settings.get("trading_feedback_enabled") or "false").lower() == "true"
+    advanced_mode = (services.settings.get("advanced_mode") or "false").lower() == "true"
+    show_model_registry = (services.settings.get("show_model_registry") or "false").lower() == "true"
+    show_latest_prediction_details = (services.settings.get("show_latest_prediction_details") or "false").lower() == "true"
     default_symbol = services.settings.get("default_symbol") or "NIFTY50"
     default_interval = services.settings.get("default_interval") or "1m"
     default_window = int(services.settings.get("default_input_window_minutes") or 30)
@@ -33,6 +36,9 @@ def get_application_settings():
 
     return SettingsGetResponse(
         trading_feedback_enabled=feedback_enabled,
+        advanced_mode=advanced_mode,
+        show_model_registry=show_model_registry,
+        show_latest_prediction_details=show_latest_prediction_details,
         default_symbol=default_symbol,
         default_interval=default_interval,
         default_input_window_minutes=default_window,
@@ -52,6 +58,12 @@ def update_application_settings(req: SettingsUpdateRequest):
 
     if req.trading_feedback_enabled is not None:
         services.settings.set("trading_feedback_enabled", "true" if req.trading_feedback_enabled else "false")
+    if req.advanced_mode is not None:
+        services.settings.set("advanced_mode", "true" if req.advanced_mode else "false")
+    if req.show_model_registry is not None:
+        services.settings.set("show_model_registry", "true" if req.show_model_registry else "false")
+    if req.show_latest_prediction_details is not None:
+        services.settings.set("show_latest_prediction_details", "true" if req.show_latest_prediction_details else "false")
     if req.default_symbol is not None:
         services.settings.set("default_symbol", req.default_symbol)
     if req.default_interval is not None:

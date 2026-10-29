@@ -1,0 +1,56 @@
+[
+  {
+    "period": "7d",
+    "interval": "15m",
+    "window": 240,
+    "error": "No evaluable rows: needs 270 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "30m",
+    "window": 120,
+    "error": "No evaluable rows: needs 150 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "30m",
+    "window": 240,
+    "error": "No evaluable rows: needs 270 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "60m",
+    "window": 15,
+    "error": "No evaluable rows: needs 60 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "60m",
+    "window": 30,
+    "error": "No evaluable rows: needs 60 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "60m",
+    "window": 60,
+    "error": "No evaluable rows: needs 90 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "60m",
+    "window": 120,
+    "error": "No evaluable rows: needs 150 historical candles"
+  },
+  {
+    "period": "7d",
+    "interval": "60m",
+    "window": 240,
+    "error": "No evaluable rows: needs 270 historical candles"
+  },
+  {
+    "period": "30d",
+    "interval": "60m",
+    "window": 240,
+    "error": "No evaluable rows: needs 270 historical candles"
+  }
+]

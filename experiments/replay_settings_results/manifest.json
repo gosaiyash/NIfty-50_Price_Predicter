@@ -1,0 +1,165 @@
+{
+  "started_at": "2026-10-29T16:49:38.560011+00:00",
+  "grid": {
+    "intervals": [
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "60m"
+    ],
+    "periods": [
+      "7d",
+      "30d"
+    ],
+    "input_windows": [
+      15,
+      30,
+      60,
+      120,
+      240
+    ],
+    "horizons": [
+      5,
+      10,
+      15,
+      30,
+      60,
+      120
+    ]
+  },
+  "datasets": [
+    {
+      "period": "7d",
+      "interval": "1m",
+      "date_from": "2026-10-21",
+      "date_to": "2026-10-29",
+      "candles": 2625,
+      "sessions": 7,
+      "sha256": "583c38727b0e61a9767efa1408b65b251c8b99f6eba23f3943b9770eea077bb8"
+    },
+    {
+      "period": "7d",
+      "interval": "5m",
+      "date_from": "2026-10-21",
+      "date_to": "2026-10-29",
+      "candles": 525,
+      "sessions": 7,
+      "sha256": "cffe55610f8aa381536769ec84b46aa23380e03e43f4770a8534298cb12caf95"
+    },
+    {
+      "period": "7d",
+      "interval": "15m",
+      "date_from": "2026-10-21",
+      "date_to": "2026-10-29",
+      "candles": 175,
+      "sessions": 7,
+      "sha256": "73d63c1ed9092dbfe0269f6603d2c199868e09ecf83e5dcb04559a472828f854"
+    },
+    {
+      "period": "7d",
+      "interval": "30m",
+      "date_from": "2026-10-21",
+      "date_to": "2026-10-29",
+      "candles": 91,
+      "sessions": 7,
+      "sha256": "373b3e9a9bfee4ab8537a0acc11131376ce565b65175d4228c4f247aaf48dd5f"
+    },
+    {
+      "period": "7d",
+      "interval": "60m",
+      "date_from": "2026-10-21",
+      "date_to": "2026-10-29",
+      "candles": 49,
+      "sessions": 7,
+      "sha256": "1e1eb78a8672df0f8c4536bd1ddf30ed4787294acf9f1676c013539f3c4e75ce"
+    },
+    {
+      "period": "30d",
+      "interval": "5m",
+      "date_from": "2026-09-16",
+      "date_to": "2026-10-29",
+      "candles": 2246,
+      "sessions": 30,
+      "sha256": "3c34e62299dfa9bbd7321f178e2e7f1e60a0da39f18b96cc441bb5f04b3c15fd"
+    },
+    {
+      "period": "30d",
+      "interval": "15m",
+      "date_from": "2026-09-16",
+      "date_to": "2026-10-29",
+      "candles": 750,
+      "sessions": 30,
+      "sha256": "11e750d7d0c806d2395ed2ec8815629f3e3ff70a67b555f0c0af85e7dd48bcff"
+    },
+    {
+      "period": "30d",
+      "interval": "30m",
+      "date_from": "2026-09-16",
+      "date_to": "2026-10-29",
+      "candles": 390,
+      "sessions": 30,
+      "sha256": "4996e74c92982415d1041a9d1b386609b27dab06de6967356ba166ecf1d1c6cd"
+    },
+    {
+      "period": "30d",
+      "interval": "60m",
+      "date_from": "2026-09-16",
+      "date_to": "2026-10-29",
+      "candles": 210,
+      "sessions": 30,
+      "sha256": "dcf413aa1dbf468cf1252e479cf9462d46b1ec35b7bd6e5758fb45d8717cb90c"
+    }
+  ],
+  "models": [
+    {
+      "id": "polynomial_regressor_v1",
+      "sha256": "82641392c75cbd011655b0cba1928a9f1f969802783bf0ea94082eb1d9b11701",
+      "trained_at": "2026-10-26T20:47:35.190024+05:30",
+      "training_date_to": "2025-12-31",
+      "training_interval": "1m",
+      "training_horizon": 5
+    },
+    {
+      "id": "random_forest_regressor_v1",
+      "sha256": "bf62ad8b905e3b2abe6ab7a0fe642724d2c06004e2eea53ad36c50e112090c9f",
+      "trained_at": "2026-10-26T20:52:17.440527+05:30",
+      "training_date_to": "2025-12-31",
+      "training_interval": "1m",
+      "training_horizon": 5
+    },
+    {
+      "id": "xgboost_regressor_v1",
+      "sha256": "07b6fa2a98fdea37591633b95c6bf375137d8eb590dad9fae337a48dd66a9cf8",
+      "trained_at": "2026-10-26T20:56:45.581954+05:30",
+      "training_date_to": "2025-12-31",
+      "training_interval": "1m",
+      "training_horizon": 5
+    },
+    {
+      "id": "logistic_regression_v1",
+      "sha256": "a42ee54b6d43adc170a3f93bf9b6cb6f6b54e333d12198078bef7dac07adb009",
+      "trained_at": "2026-10-26T20:57:08.711494+05:30",
+      "training_date_to": "2025-12-31",
+      "training_interval": "1m",
+      "training_horizon": 5
+    },
+    {
+      "id": "random_forest_classifier_v1",
+      "sha256": "3942a60a7d6fe5e64cfad9ced5eaf759bb2fb24732061f92e8fde66c5566382c",
+      "trained_at": "2026-10-26T20:58:42.327310+05:30",
+      "training_date_to": "2025-12-31",
+      "training_interval": "1m",
+      "training_horizon": 5
+    },
+    {
+      "id": "xgboost_classifier_v1",
+      "sha256": "aeacc45690dce1bd044a608f6ee37a2d9f4631cec45d56d50076cc51136f4f96",
+      "trained_at": "2026-10-26T21:00:12.736142+05:30",
+      "training_date_to": "2025-12-31",
+      "training_interval": "1m",
+      "training_horizon": 5
+    }
+  ],
+  "elapsed_seconds": 413.29206879999947
+}

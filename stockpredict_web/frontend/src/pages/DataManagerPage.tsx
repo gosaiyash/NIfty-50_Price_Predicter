@@ -5,7 +5,6 @@ import {
   FileSpreadsheet,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   RefreshCw,
   Search,
   Eye,
@@ -106,8 +105,8 @@ export const DataManagerPage: React.FC = () => {
 
         <div className="flex items-center gap-3">
           {/* Upload Button */}
-          <label className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 cursor-pointer transition">
-            <Upload className="w-3.5 h-3.5 text-brand-400" />
+          <label className={`flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition ${uploading ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}>
+            {uploading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-brand-400" />}
             <span>{uploading ? 'Uploading…' : 'Upload CSV'}</span>
             <input
               type="file"
@@ -124,7 +123,7 @@ export const DataManagerPage: React.FC = () => {
             disabled={generating}
             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold shadow-md glow-brand transition disabled:opacity-50"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
             <span>{generating ? 'Generating…' : 'Generate Test CSV'}</span>
           </button>
         </div>

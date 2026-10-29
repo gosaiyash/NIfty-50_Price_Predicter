@@ -44,12 +44,27 @@ class HistoricalTestResult:
     model_id: str
     model_path: str
     rows: list[dict[str, Any]]
+    regression_accuracy: float | None = None
+    avg_error_rate: float | None = None
+    avg_price_error: float | None = None
 
 
 def _load_model(path: str):
     model_path = Path(path).expanduser().resolve()
     if not model_path.exists():
-        raise FileNotFoundError(f"Model artifact not found: {model_path}")
+        filename = Path(path).name
+        project_root = Path(__file__).resolve().parent.parent
+        candidates = [
+            project_root / "data" / "models" / filename,
+            project_root / "data" / "models" / "checkpoints" / filename,
+            Path("data/models") / filename,
+            Path("data/models/checkpoints") / filename,
+        ]
+        found = next((c.resolve() for c in candidates if c.exists()), None)
+        if found:
+            model_path = found
+        else:
+            raise FileNotFoundError(f"Model artifact not found: {model_path}")
     suffix = model_path.suffix.lower()
     if suffix in {".joblib", ".pkl", ".pickle"}:
         try:
@@ -368,6 +383,11 @@ class HistoricalTestService:
         else:
             prec, rec, f1_val, majority = None, None, None, None
 
+        non_zero_actuals = np.where(actuals == 0, 1e-6, actuals)
+        pct_errors = np.abs(errors_arr / non_zero_actuals) * 100.0
+        avg_error_rate = float(np.mean(pct_errors)) if len(pct_errors) else 0.0
+        regression_accuracy = float(max(0.0, 100.0 - avg_error_rate))
+
         return HistoricalTestResult(
             samples=len(rows),
             task_type="ensemble",
@@ -384,6 +404,9 @@ class HistoricalTestService:
             recall=round(rec, 2) if rec is not None else None,
             f1=round(f1_val, 2) if f1_val is not None else None,
             majority_accuracy=round(majority, 2) if majority is not None else None,
+            regression_accuracy=round(regression_accuracy, 2) if regression_accuracy is not None else None,
+            avg_error_rate=round(avg_error_rate, 4) if avg_error_rate is not None else None,
+            avg_price_error=round(mae, 4),
             date_from=str(pd.Timestamp(date_from).date()),
             date_to=str(pd.Timestamp(date_to).date()),
             time_from=time_from.strftime("%H:%M"),
@@ -551,6 +574,12 @@ class HistoricalTestService:
         correct_direction = int(np.sum(predicted_dir[direction_mask] == actual_dir[direction_mask]))
         direction_samples = int(np.sum(direction_mask))
         direction_accuracy = correct_direction / direction_samples * 100.0 if direction_samples else None
+
+        non_zero_y = np.where(y == 0, 1e-6, y)
+        pct_errors = np.abs(abs_error / non_zero_y) * 100.0
+        avg_error_rate = float(np.mean(pct_errors)) if len(pct_errors) else 0.0
+        regression_accuracy = float(max(0.0, 100.0 - avg_error_rate))
+
         for i, (_, row) in enumerate(selected.iterrows()):
             rows.append({
                 "datetime": row["datetime"], "current_price": float(current[i]),
@@ -567,6 +596,9 @@ class HistoricalTestService:
             evaluated_direction_samples=direction_samples, baseline_mae=baseline_mae,
             baseline_rmse=baseline_rmse, accuracy=None, precision=None, recall=None,
             f1=None, majority_accuracy=None,
+            regression_accuracy=round(regression_accuracy, 2) if regression_accuracy is not None else None,
+            avg_error_rate=round(avg_error_rate, 4) if avg_error_rate is not None else None,
+            avg_price_error=round(mae, 4),
             date_from=str(pd.Timestamp(date_from).date()), date_to=str(pd.Timestamp(date_to).date()),
             time_from=time_from.strftime("%H:%M"), time_to=time_to.strftime("%H:%M"),
             model_id=model_id, model_path=str(Path(model_path).resolve()), rows=rows,

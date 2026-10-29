@@ -1,0 +1,44 @@
+[
+  {
+    "model_id": "xgboost_classifier_v1",
+    "passed": true,
+    "correct": 53,
+    "samples": 69,
+    "accuracy": 76.81159420289855
+  },
+  {
+    "model_id": "logistic_regression_v1",
+    "passed": true,
+    "correct": 75,
+    "samples": 113,
+    "accuracy": 66.3716814159292
+  },
+  {
+    "model_id": "xgboost_regressor_v1",
+    "passed": true,
+    "correct": 41,
+    "samples": 63,
+    "accuracy": 65.07936507936508
+  },
+  {
+    "model_id": "random_forest_classifier_v1",
+    "passed": true,
+    "correct": 55,
+    "samples": 87,
+    "accuracy": 63.2183908045977
+  },
+  {
+    "model_id": "polynomial_regressor_v1",
+    "passed": true,
+    "correct": 51,
+    "samples": 83,
+    "accuracy": 61.44578313253012
+  },
+  {
+    "model_id": "random_forest_regressor_v1",
+    "passed": true,
+    "correct": 55,
+    "samples": 93,
+    "accuracy": 59.13978494623656
+  }
+]

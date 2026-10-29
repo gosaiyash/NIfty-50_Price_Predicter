@@ -42,6 +42,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     } catch {
       // ignore
     }
+    if (response.status === 405) {
+      errorDetail = `${errorDetail} (${options.method || 'GET'} ${endpoint})`;
+    }
     throw new Error(errorDetail);
   }
 
@@ -98,6 +101,20 @@ export const api = {
     interval: string;
   }) =>
     request<HistoricalTestResult>('/prediction/historical-test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  runReplayRangeTest: (payload: {
+    symbol: string;
+    interval: string;
+    model_id: string;
+    date_from: string;
+    date_to: string;
+    input_window_minutes: number;
+    horizon_minutes: number;
+    period: string;
+  }) =>
+    request<HistoricalTestResult>('/prediction/replay-range-test', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -183,6 +200,8 @@ export const api = {
     request<{ total: number; items: HistoryItem[] }>(
       `/history/predictions?limit=${limit}&offset=${offset}&status=${status}&model_id=${model_id}`
     ),
+  clearHistory: () =>
+    request<{ status: string; deleted_count: number }>('/history/predictions', { method: 'DELETE' }),
   submitFeedback: (payload: {
     prediction_id: string;
     correct?: boolean;
